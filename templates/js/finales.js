@@ -38,12 +38,12 @@ function renderFinales(){const gap=endgameGaps(),order=[...REF_ENDGAMES].sort((a
  $('fSub').textContent=worst&&worst[1]<0?tx('Dans tes parties, c\'est dans les « {type} » que tu perds le plus de points par rapport à tes chances en y entrant : ces positions sont en tête.',{type:FINALES[worst[0]].toLowerCase()}):'';
  sel.value=prev&&REF_ENDGAMES.some(r=>r.k===prev)?prev:order[0].k;frStart(sel.value)}
 function frStart(k){const r=REF_ENDGAMES.find(x=>x.k===k),G=new Chess(r.fen);
- fCur={r,G,me:G.turn(),moves:0,over:false,sel:null,last:null,busy:false,hint:false,help:false,eh:null};
+ fCur={r,G,me:G.turn(),moves:0,over:false,sel:null,last:null,busy:false,hint:false,help:false,eh:null,pre:{},log:{},judge:null};
  $('fTitle').textContent=r.nom;
  $('fGoal').innerHTML=(fCur.me==='w'?tx('Tu joues les Blancs.'):tx('Tu joues les Noirs.'))+' '+(r.fin==='nulle'?tx('<b>Tiens la nulle</b> pendant {n} coups contre Stockfish.',{n:r.max}):r.fin==='mat'?tx('<b>Mate</b> en moins de {n} coups.',{n:r.max})
   :r.fin==='pion'?tx('<b>Gagne le pion</b> en moins de {n} coups.',{n:r.max}):tx('<b>Va à dame</b> (et garde-la) en moins de {n} coups.',{n:r.max}));
  $('fLinks').innerHTML=`<a href="${lichess(r.fen,fCur.me==='w'?'Blancs':'Noirs')}" target="_blank" rel="noopener">${tx('Analyse')}</a>`;
- frFeedback('',tx('À toi de jouer.'));frDraw()}
+ frFeedback('',tx('À toi de jouer.'));frDraw();if(G.turn()===fCur.me)preEval(fCur.pre,G.fen())}
 function frFeedback(cls,html){$('fFeedback').className='feedback '+cls;$('fFeedback').innerHTML=html}
 function frDraw(){const c=fCur,G=c.G,mine=!c.over&&!c.busy&&G.turn()===c.me;
  const eh=c.eh?.to&&c.eh.fen===G.fen()?[c.eh.from,c.eh.to]:null;
@@ -62,21 +62,28 @@ function frStatus(){const c=fCur,G=c.G,r=c.r,op=OTHER[c.me],pieces=col=>boardOf(
 function frEnd(st){const c=fCur,rec=srs['fr:'+c.r.k]||{n:0,ok:0};c.over=true;
  rec.n++;if(st==='ok'&&!c.help)rec.ok++;   // réussie avec les coups de Stockfish : pas validée
  rec.t=Date.now();srs['fr:'+c.r.k]=rec;saveSrs();if(st==='ok'&&!c.help)logAct('fin');
- const why=c.G.in_checkmate()?tx('Échec et mat.'):c.G.in_stalemate()?tx('Pat.'):c.G.in_draw()||c.G.in_threefold_repetition()?tx('Partie nulle.'):'';
- frFeedback(st==='ok'?'ok':'ko',st==='ok'?(c.help?tx('<b>Réussi avec l\'aide de Stockfish.</b> {why} Recommence sans son aide pour la valider.',{why}):tx('<b>Réussi !</b> {why} {bravo}',{why,bravo:c.hint?'':tx('Sans le conseil, bravo.')}))
-  :tx('<b>Raté.</b> {why} Lis le conseil et recommence : cette finale doit devenir un automatisme.',{why}));
+ const why=(c.judge?judgeHTML(c.judge,false)+' ':'')+(c.G.in_checkmate()?tx('Échec et mat.'):c.G.in_stalemate()?tx('Pat.'):c.G.in_draw()||c.G.in_threefold_repetition()?tx('Partie nulle.'):''),recap=judgeRecap(c.log,c.G.history());
+ frFeedback(st==='ok'?'ok':'ko',st==='ok'?(c.help?tx('<b>Réussi avec l\'aide de Stockfish.</b> {why} Recommence sans son aide pour la valider.',{why}):tx('<b>Réussi !</b> {why} {bravo}',{why,bravo:c.hint?'':tx('Sans le conseil, bravo.')}))+recap
+  :tx('<b>Raté.</b> {why} Lis le conseil et recommence : cette finale doit devenir un automatisme.',{why})+recap);
  // état en fin de libellé, remplacé (comparé au texte traduit, pas au français)
  const o=[...$('fSel').options].find(o=>o.value===c.r.k);
  if(o){let s=o.text;[FR_OK(),FR_RETRY()].forEach(x=>{if(s.endsWith(x))s=s.slice(0,-x.length)});o.text=s+(rec.ok?FR_OK():FR_RETRY())}frDraw()}
-function frReply(){const c=fCur;let st=frStatus();if(st)return frEnd(st);
+// ctx : ton coup (position d'avant et son analyse), jugé par Stockfish d'après sa recherche de réponse
+function frJudge(c,ctx,after){return ctx.pre.then(p=>{if(p&&fCur===c){c.judge=judgeMove(p,ctx.fen,ctx.mv,after);c.log[ctx.n]=c.judge}})}
+function frReply(ctx){const c=fCur;c.judge=null;let st=frStatus();
+ if(st){c.busy=true;return frJudge(c,ctx,terminalScore(c.G)).then(()=>{if(fCur!==c)return;c.busy=false;frEnd(st)})}
  c.busy=true;frFeedback('',tx('Stockfish réfléchit…'));frDraw();
- Engine.move(c.G.fen(),FR_MS).then(r=>{if(fCur!==c)return;c.busy=false;const mv=c.G.move({from:r.from,to:r.to,promotion:r.promotion||'q'});c.last=[mv.from,mv.to];
+ Engine.move(c.G.fen(),FR_MS).then(async r=>{if(fCur!==c)return;await frJudge(c,ctx,r.score);if(fCur!==c)return;
+  c.busy=false;const mv=c.G.move({from:r.from,to:r.to,promotion:r.promotion||'q'});c.last=[mv.from,mv.to];
   st=frStatus();if(st)return frEnd(st);
-  frFeedback('',c.r.max?tx('Coup {n} sur {m}. À toi.',{n:c.moves,m:c.r.max}):tx('Coup {n}. À toi.',{n:c.moves}));frDraw()})
+  preEval(c.pre,c.G.fen());   // pendant que tu réfléchis : servira à juger ton prochain coup
+  const bad=c.judge?.bad;
+  frFeedback(bad?'ko':'',(c.judge?judgeHTML(c.judge,false)+' ':'')+(c.r.max?tx('Coup {n} sur {m}. À toi.',{n:c.moves,m:c.r.max}):tx('Coup {n}. À toi.',{n:c.moves})));frDraw()})
  .catch(()=>{if(fCur!==c)return;c.busy=false;c.over=true;frFeedback('ko',tx('Stockfish n\'a pas pu démarrer (connexion internet nécessaire).'));frDraw()})}
 $('fBoard').addEventListener('click',e=>{const el=e.target.closest('.sq'),c=fCur;if(!el||!c||c.over||c.busy||c.G.turn()!==c.me)return;
  const sq=el.dataset.sq,G=c.G;
- if(c.sel&&G.moves({square:c.sel,verbose:true}).some(x=>x.to===sq)){const mv=G.move({from:c.sel,to:sq,promotion:'q'});c.sel=null;c.last=[mv.from,mv.to];c.moves++;return frReply()}
+ if(c.sel&&G.moves({square:c.sel,verbose:true}).some(x=>x.to===sq)){const fen=G.fen(),pre=preEval(c.pre,fen),mv=G.move({from:c.sel,to:sq,promotion:'q'});c.sel=null;c.last=[mv.from,mv.to];c.moves++;
+  return frReply({pre,fen,mv,n:G.history().length})}
  const p=G.get(sq);c.sel=p&&p.color===G.turn()&&c.sel!==sq?sq:null;frDraw()});
 $('fSel').addEventListener('change',e=>frStart(e.target.value));
 $('fRestart').onclick=()=>{if(fCur)frStart(fCur.r.k)};

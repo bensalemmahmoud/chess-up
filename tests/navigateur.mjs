@@ -69,7 +69,40 @@ const SCENARIOS = [
     $('tHint').click();await __t.wait(()=>c.eh?.to,60000,'indice pendant la partie');
     const n=c.game.history().length;__t.move('board',c.eh.from,c.eh.to);__t.ok(c.game.history().length===n+1,'coup de l\\'indice joué');
     await __t.wait(()=>c.game.turn()===c.color&&!c.locked||c.pv.over,60000,'deuxième réponse');
-    return $('tEval').textContent+' · '+__t.text('tFeedback').slice(0,60)`],
+    __t.ok(c.judge&&['best','bon','ok','mat'].includes(c.judge.v),'coup de l\\'indice jugé bon : '+(c.judge&&c.judge.v));
+    __t.ok(__t.text('tFeedback').includes(c.judge.san),'jugement en tête du message : '+__t.text('tFeedback').slice(0,80));
+    const fb=__t.text('tFeedback');$('tPlay').click();
+    __t.ok(/Partie arrêtée/.test(__t.text('tFeedback'))&&/jugé par Stockfish/.test(__t.text('tFeedback')),'bilan à l\\'arrêt : '+__t.text('tFeedback'));
+    return $('tEval').textContent+' · '+fb.slice(0,80)`],
+  ['force limitée : jamais un coup hors de la marge du niveau', false, `
+    const res={from:'e2',to:'e4',score:50,lines:[{u:'e2e4',score:50},{u:'d2d4',score:40},{u:'g1f3',score:20},{u:'a2a3',score:-200},{u:'h2h4',score:-600}]};
+    const n=e=>{const s=new Set();for(let i=0;i<400;i++){const r=pickMove(res,e);s.add(r.from+r.to)}return s};
+    const m=n(2500),d=n(1320);__t.ok(!m.has('a2a3')&&!m.has('h2h4')&&m.has('e2e4'),'niveau maître : '+[...m]);
+    __t.ok(!d.has('h2h4')&&d.size>=3,'niveau 1320 : plusieurs coups, jamais le coup qui perd 60 points : '+[...d]);
+    __t.ok(pickMove(res,null)===res,'pleine force : le meilleur coup');
+    __t.ok(levelTol(2500)<levelTol(1900)&&levelTol(1900)<levelTol(1320),'marge décroissante avec l\\'Elo');
+    const j=judgeMove({from:'e2',to:'e4',score:50},'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',{from:'h2',to:'h4',san:'h4'},600);
+    __t.ok(j.v==='gaf'&&j.best==='e4'&&j.no==='1.'&&j.bad,'coup jugé : '+JSON.stringify(j));
+    __t.ok(/h4.*gaffe.*e4/.test(judgeHTML(j).replace(/<[^>]+>/g,'')),'phrase du jugement');
+    __t.ok(/1 à revoir/.test(judgeRecap({1:j},['h4']))&&judgeRecap({1:j},['d4'])==='','bilan : coups encore dans la partie seulement');
+    return [...m].join(' ')+' / '+[...d].join(' ')`],
+  ['ouvertures : partie contre Stockfish, coup jugé, ◀, jouer l\'adversaire, bilan', true, `
+    showTab('diagnostic');goSection('secOuvertures');repCut(0);$('repPlay').click();
+    __t.ok(rp&&!$('repGame').hidden&&$('repExplore').hidden&&$('repBoard').classList.contains('playing'),'partie ouverte');
+    __t.ok($('repLevel').value===$('tLevel').value,'même niveau que « Jouer la suite »');
+    await __t.wait(()=>rp.win!=null&&!rp.busy,60000,'analyse de la position de départ');__t.ok(!$('repEval').hidden,'barre d\\'évaluation');
+    __t.move('repBoard','e2','e4');__t.ok(rp.busy,'Stockfish réfléchit');
+    await __t.wait(()=>!rp.busy&&rp.G.turn()==='w'&&rp.judge,60000,'réponse et jugement');
+    __t.ok(!$('repFb').hidden&&__t.text('repFb').includes('e4'),'jugement sous l\\'échiquier : '+__t.text('repFb'));
+    __t.ok(rp.G.history().length===2,'Stockfish a répondu');$('repBack').click();
+    __t.ok(rp.G.history().length===0&&rp.redo.length===2&&!rp.judge,'◀ reprend ton coup');$('repFwd').click();__t.ok(rp.G.history().length===2,'▶ le rejoue');
+    $('repSwap').click();__t.ok(rp.swap&&$('repLevel').parentElement.hidden,'tu joues l\\'adversaire');
+    await __t.wait(()=>!rp.busy&&rp.G.turn()==='b'&&rp.arrow,60000,'réponse de Stockfish avec ta couleur');
+    __t.ok(document.querySelector('#repBoard svg.arrow')&&/flèche/.test(__t.text('repFb')),'sa réponse en flèche : '+__t.text('repFb'));
+    __t.ok(document.querySelector('#repBoard .sq').dataset.sq==='h1','échiquier tourné vers le camp que tu joues');
+    $('repStop').click();__t.ok(!rp&&!$('repExplore').hidden&&/Partie arrêtée/.test(__t.text('repFb'))&&/jugé par Stockfish/.test(__t.text('repFb')),'bilan : '+__t.text('repFb'));
+    repCut(0);__t.ok($('repFb').hidden,'bilan effacé en explorant');
+    return __t.text('repGamePath')||'ok'`],
   ['étude : indice puis coup montré, note plafonnée', false, `
     setMode('etude');await __t.wait(()=>eCur,3000,'position d\\'étude');
     document.querySelector('#eBody [data-ev]').click();if(eCur.step==='why')document.querySelector('#eBody [data-why]').click();
@@ -150,7 +183,11 @@ const SCENARIOS = [
     setMode('finales');await __t.wait(()=>fCur,3000,'finale');__t.ok($('fHint').textContent==='Conseil','bouton Conseil');
     $('fHint').click();__t.ok(!$('fConseil').hidden&&$('fHint').textContent==='Meilleur coup','conseil affiché');
     $('fHint').click();await __t.wait(()=>document.querySelector('#fBoard svg.arrow'),60000,'flèche de Stockfish');
-    __t.ok(fCur.help,'aide notée');return __t.text('fFeedback')`],
+    __t.ok(fCur.help,'aide notée');
+    const c=fCur,a=c.eh;__t.move('fBoard',a.from,a.to);await __t.wait(()=>c.judge&&!c.busy,60000,'coup jugé');
+    __t.ok(['best','bon','ok','mat'].includes(c.judge.v)&&__t.text('fFeedback').includes(c.judge.san),'coup de Stockfish jugé bon : '+__t.text('fFeedback'));
+    __t.ok(!/◀/.test(__t.text('fFeedback')),'pas de ◀ dans les finales');
+    return __t.text('fFeedback')`],
 ];
 
 // LANGUE=en : la page est en anglais ; on parcourt chaque onglet et chaque mode d'entraînement à la recherche de texte

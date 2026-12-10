@@ -38,8 +38,7 @@ const LEVELS=(()=>{const o=D.objectif,last=[...D.games].reverse().find(g=>g.elo_
 $('tLevel').innerHTML=LEVELS.map(([k,,l])=>`<option value="${k}">${esc(l)}</option>`).join('');
 try{const v=localStorage.getItem('chess-up:niveau');if(LEVELS.some(l=>l[0]===v))$('tLevel').value=v}catch(e){}
 $('tLevel').addEventListener('change',e=>{try{localStorage.setItem('chess-up:niveau',e.target.value)}catch(err){}});
-const playoutElo=()=>LEVELS.find(l=>l[0]===$('tLevel').value)?.[1]||null;
-const levelElo=()=>{const e=playoutElo();return e&&(Engine.version>=17?Math.max(1320,e):e)};
+const levelOf=sel=>LEVELS.find(l=>l[0]===sel.value)?.[1]||null,playoutElo=()=>levelOf($('tLevel'));
 // Barre d'évaluation : tes chances de gain, ta couleur remplit la barre
 function evalBar(el,win,color){const w=Math.round(win);el.classList.toggle('noirs',color==='b');
  el.firstElementChild.style.width=w+'%';el.lastElementChild.textContent=tx('tes chances : {w}',{w:w+PC})}
@@ -93,7 +92,7 @@ function grade(ok){const id=cardId(cur.m),s=srs[id]||{b:0,n:0};
 
 function nextCard(){if(cur&&!cur.done&&cur.failed)grade(false);cur=null;
  while(queue.length&&!cur){const m=queue.shift(),best=new Chess(m.fen).move(m.best,{sloppy:true});
-  if(best)cur={m,g:D.games[m.g],game:new Chess(m.fen),best,color:m.fen.split(' ')[1],sel:null,last:null,hint:0,failed:false,done:false,locked:false,pv:null,redo:[],wins:{}}}
+  if(best)cur={m,g:D.games[m.g],game:new Chess(m.fen),best,color:m.fen.split(' ')[1],sel:null,last:null,hint:0,failed:false,done:false,locked:false,pv:null,redo:[],wins:{},pre:{},log:{},judge:null,jc:null}}
  if(!cur){$('board').innerHTML='';$('tMeta').textContent='';$('tTitle').textContent=tx('Rien à revoir aujourd\'hui dans ce thème');$('tLinks').innerHTML='';setFeedback('','');
   $('tPrompt').innerHTML=tx('Change de thème, ou <a href="#" id="tAll">reprends toutes les positions de ce thème</a>.');$('tAll').onclick=e=>{e.preventDefault();buildQueue(true)};
   $('tHint').disabled=$('tSolve').disabled=$('tBack').disabled=$('tFwd').disabled=true;$('tPlay').hidden=$('tWhy').hidden=$('tEval').hidden=$('tLevelBox').hidden=true;$('tWhyOut').innerHTML='';updateStats();return}
@@ -140,27 +139,33 @@ function play(from,to){const c=cur,m=c.m,isBest=from===c.best.from&&to===c.best.
 function playoutStatus(){const c=cur,pv=c.pv,G=c.game;
  if(G.in_checkmate()){pv.over=true;return G.turn()===c.color?['ko',tx('Échec et mat : Stockfish a gagné.')]:['ok',`<b>${tx('Échec et mat, tu as gagné !')}</b>`]}
  if(G.in_draw()||G.in_stalemate()){pv.over=true;return ['ko',tx('Partie nulle.')+(pv.start>=T.win?' '+tx('La position était gagnante : cherche où l\'avantage a filé.'):'')]}
- if(pv.win==null){const e=levelElo();return ['',e?tx('À toi de jouer. Stockfish joue au niveau ≈ {e} Elo.',{e}):tx('À toi de jouer. Stockfish joue à pleine force.')]}
+ if(pv.win==null){const e=playoutElo();return ['',e?tx('À toi de jouer. Stockfish joue au niveau ≈ {e} Elo.',{e}):tx('À toi de jouer. Stockfish joue à pleine force.')]}
  if(pv.start>=T.win&&pv.moves>=PLAYOUT_MOVES&&pv.win>=T.win){pv.over=true;return ['ok',tx('<b>Position convertie :</b> toujours gagnant après {n} coups ({w} de chances de gain).',{n:PLAYOUT_MOVES,w:Math.round(pv.win)+PC})]}
  const drop=pv.win<pv.start-20?` <span class="loss">${tx('Tu as perdu une bonne partie de ton avantage.')}</span>`:'',w=Math.round(pv.win)+PC;
  return ['',(pv.moves?tx('Coup {m} · tes chances de gain : <b>{w}</b>.',{m:pv.moves,w}):tx('À toi de jouer · tes chances de gain : <b>{w}</b>.',{w}))+drop]}
-function playoutStep(){const c=cur,[cls,msg]=playoutStatus();setFeedback(cls,msg);draw();
- if(c.pv.over||c.game.turn()===c.color)return;
+// ton dernier coup jugé par Stockfish (jugement en tête du message), et le bilan quand la partie s'arrête
+function playoutStep(){const c=cur;let [cls,msg]=playoutStatus();
+ if(c.judge){msg=judgeHTML(c.judge)+' '+msg;if(c.judge.bad)cls='ko'}
+ if(c.pv.over)msg+=judgeRecap(c.log,c.game.history());
+ setFeedback(cls,msg);draw();
+ if(c.pv.over)return;
+ if(c.game.turn()===c.color)return void preEval(c.pre,c.game.fen());
  c.locked=true;setFeedback('',tx('Stockfish réfléchit…'));
- const elo=playoutElo();
- Engine.move(c.game.fen(),700,{elo}).then(r=>{if(cur!==c||!c.pv)return;
+ const ctx=c.jc;c.jc=null;
+ engineReply(c.game.fen(),playoutElo()).then(r=>{if(cur!==c||!c.pv)return;
+  const judged=judgeNow(c,ctx,r.after);
   c.game.move({from:r.from,to:r.to,promotion:r.promotion||'q'});c.last=[r.from,r.to];
   const done=w=>{if(cur!==c||!c.pv)return;c.pv.win=w;c.wins[c.game.history().length]=w;c.locked=false;playoutStep()};
-  // à force limitée, le score de la recherche n'est pas celui du coup choisi : la position est réévaluée à pleine force
-  if(!elo||c.game.game_over())return done(winPct(-r.score));
-  return Engine.move(c.game.fen(),400).then(e=>done(winPct(e.score)))})
+  // tes chances : analyse à pleine force de la position (elle sert aussi à juger ton prochain coup)
+  return judged.then(()=>c.game.game_over()?done(c.game.in_checkmate()?0:50):preEval(c.pre,c.game.fen()).then(e=>done(e?winPct(e.score):c.pv.win)))})
  .catch(()=>{if(cur!==c)return;c.locked=false;c.pv=null;setFeedback('ko',tx('Stockfish n\'a pas pu démarrer (connexion internet nécessaire).'));draw()})}
+function judgeNow(c,ctx,after){return ctx?ctx.pre.then(p=>{if(p&&cur===c){c.judge=judgeMove(p,ctx.fen,ctx.mv,after);c.log[ctx.n]=c.judge}}):Promise.resolve()}
 $('tPlay').onclick=()=>{const c=cur;if(!c||!c.done)return;
- if(c.pv){c.pv=null;c.locked=false;setFeedback('',tx('Partie arrêtée.'));draw();return}
- c.pv={moves:0,win:null,start:c.m.wb,over:false,base:c.game.history().length};c.redo=[];c.sel=null;playoutStep()};
+ if(c.pv){c.pv=null;c.locked=false;c.judge=c.jc=null;setFeedback('',tx('Partie arrêtée.')+judgeRecap(c.log,c.game.history()));draw();return}
+ c.pv={moves:0,win:null,start:c.m.wb,over:false,base:c.game.history().length};c.redo=[];c.sel=null;c.log={};c.judge=c.jc=null;playoutStep()};
 
 /* Coup précédent / suivant : une fois l'exercice terminé, et pendant la partie contre Stockfish (pour reprendre une gaffe) */
-function afterNav(){const c=cur,h=c.game.history({verbose:true}),l=h[h.length-1];c.last=l?[l.from,l.to]:null;c.sel=null;
+function afterNav(){const c=cur,h=c.game.history({verbose:true}),l=h[h.length-1];c.last=l?[l.from,l.to]:null;c.sel=null;c.judge=c.jc=null;
  if(c.pv){c.pv.over=false;c.pv.win=c.wins[h.length]??null;c.pv.moves=h.slice(c.pv.base).filter(m=>m.color===c.color).length;
   if(c.game.turn()!==c.color&&!c.redo.length)return playoutStep();   // plus rien à rejouer : Stockfish répond
   const [cls,msg]=playoutStatus();setFeedback(cls,msg)}
@@ -176,7 +181,11 @@ $('board').addEventListener('click',e=>{const el=e.target.closest('.sq'),c=cur;i
  const sq=el.dataset.sq,p=c.game.get(sq);
  if(c.sel&&c.game.moves({square:c.sel,verbose:true}).some(x=>x.to===sq)){
   if(!c.pv)return play(c.sel,sq);
-  c.game.move({from:c.sel,to:sq,promotion:'q'});c.last=[c.sel,sq];c.sel=null;c.redo=[];c.pv.moves++;return playoutStep()}
+  const fen=c.game.fen(),pre=preEval(c.pre,fen),mv=c.game.move({from:c.sel,to:sq,promotion:'q'});c.last=[c.sel,sq];c.sel=null;c.redo=[];c.pv.moves++;
+  c.judge=null;c.jc={pre,fen,mv,n:c.game.history().length};
+  if(!c.game.game_over())return playoutStep();
+  const ctx=c.jc;c.jc=null;c.locked=true;draw();   // ton coup finit la partie : jugé sans réponse de Stockfish
+  return judgeNow(c,ctx,terminalScore(c.game)).then(()=>{if(cur!==c)return;c.locked=false;playoutStep()})}
  c.sel=p&&p.color===c.game.turn()&&c.sel!==sq?sq:null;draw()});
 /* Indice : pendant l'exercice, d'abord la pièce à jouer, puis le coup (flèche) ; ensuite (variante rejouée avec ◀/▶
    ou partie contre Stockfish), le meilleur coup de Stockfish sur la position affichée */

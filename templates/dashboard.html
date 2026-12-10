@@ -47,7 +47,7 @@ a{color:#91caff}.note{font-size:12px;color:var(--muted);margin-top:10px}
 .reppath{color:var(--muted);font-size:14px;line-height:1.6;min-height:28px;padding-bottom:4px;overflow-wrap:anywhere}.repinfo{min-height:3em;margin-bottom:6px}
 .reptable{height:340px;max-height:none}
 .rep>*{min-width:0}.rep{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:18px;align-items:start}.board.mini .sq{cursor:default}
-tr.clickable{cursor:pointer}tr.clickable:hover td{background:#1f2b3b}#repPath a{text-decoration:none}
+tr.clickable{cursor:pointer}tr.clickable:hover td{background:#1f2b3b}#repPath a{text-decoration:none}.repplay{width:100%;margin-top:8px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;cursor:pointer}.board.mini.playing .sq{cursor:pointer}.recap{margin-top:8px;font-size:13px}.recap ul{margin:6px 0 0;padding-left:18px}.recap li{margin:3px 0}
 select.select{background:var(--panel2);color:var(--text);border:1px solid var(--line);padding:8px 10px;border-radius:8px;font:inherit;font-size:14px;max-width:100%}
 .syncout{width:100%;background:var(--panel2);color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:12px monospace}
 #oppOut .panel,#oppOut .charts{margin-top:14px}
@@ -146,9 +146,14 @@ main{padding:14px 16px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grid
 <section class="panel" id="repPanel"><h2>Mon répertoire</h2><p class="sub">Tes ouvertures coup par coup : ce que tu joues, ce que jouent tes adversaires, ton score, et l'avis de Stockfish sur tes coups (sur tes parties analysées). Clique sur un coup pour avancer.</p>
 <div class="filters"><label>Avec les <select id="repColor"><option>Blancs</option><option>Noirs</option></select></label></div>
 <div class="rep"><div><div class="board mini" id="repBoard"></div>
-<div class="boardnav"><button id="repStart" aria-label="Début" title="Début">⏮</button><button id="repBack" aria-label="Coup précédent" title="Coup précédent">◀</button><button id="repFwd" aria-label="Coup suivant" title="Coup suivant">▶</button></div></div>
-<div><div class="reppath" id="repPath"></div><p id="repInfo" class="sub repinfo"></p>
-<div class="tablewrap reptable"><table><thead><tr id="repHead"></tr></thead><tbody id="repMoves"></tbody></table></div></div></div>
+<div class="evalbar" id="repEval" hidden title="Tes chances de gain selon Stockfish"><div></div><span></span></div>
+<div class="boardnav"><button id="repStart" aria-label="Début" title="Début">⏮</button><button id="repBack" aria-label="Coup précédent" title="Coup précédent">◀</button><button id="repFwd" aria-label="Coup suivant" title="Coup suivant">▶</button></div>
+<div class="feedback" id="repFb" hidden></div><button id="repPlay" class="repplay">Jouer contre Stockfish depuis cette position</button></div>
+<div><div id="repExplore"><div class="reppath" id="repPath"></div><p id="repInfo" class="sub repinfo"></p>
+<div class="tablewrap reptable"><table><thead><tr id="repHead"></tr></thead><tbody id="repMoves"></tbody></table></div></div>
+<div id="repGame" class="tpanel" hidden><h3>Partie contre Stockfish</h3><p id="repGameSub" class="sub"></p><p id="repGamePath" class="reppath"></p>
+<div class="filters"><label>Niveau <select id="repLevel" class="select"></select></label></div>
+<div class="filters"><button id="repHint">Indice</button><button id="repSwap">Jouer l'adversaire</button><button id="repStop">Arrêter la partie</button></div></div></div></div>
 <div class="note">Les positions où ton coup habituel est imprécis deviennent un thème d'entraînement : « Mon répertoire d'ouvertures ».</div></section>
 <section class="panel"><h2>Tes ouvertures</h2><p class="sub">L'évaluation Stockfish après 12 coups indique si l'ouverture te laisse une position saine (en pions, de ton point de vue).</p>
 <div class="filters"><label>Regrouper par <select id="oGroup"><option value="famille">famille</option><option value="variante">variante</option></select></label>

@@ -1026,7 +1026,7 @@ def template(name):
     return (TEMPLATES_DIR / name).read_text(encoding="utf-8")
 
 # Code du tableau de bord, un fichier par fonctionnalité, réunis dans un seul <script> (l'ordre compte : demarrage.js en dernier)
-DASHBOARD_SCRIPTS = ["i18n.js", "base.js", "comportement.js", "entrainement.js", "etude.js", "moteur.js", "explication.js", "partie.js", "devine.js",
+DASHBOARD_SCRIPTS = ["i18n.js", "base.js", "comportement.js", "entrainement.js", "etude.js", "moteur.js", "jeu.js", "explication.js", "partie.js", "devine.js",
                      "finales.js", "serie.js", "aveugle.js", "cours.js", "semaine.js", "repertoire.js", "objectif.js", "adversaire.js", "synchro.js", "demarrage.js"]
 
 def dashboard_page(lang=None):
