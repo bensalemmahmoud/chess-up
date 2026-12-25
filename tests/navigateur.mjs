@@ -40,6 +40,18 @@ const HELPERS = `window.__t={
  ok:(c,msg)=>{if(!c)throw new Error(msg)},
  text:id=>document.getElementById(id).textContent};`;
 
+// Fausse API Chess.com pour l'onglet Adversaire : avec les Noirs, 20 Italiennes perdues, 20 Siciliennes gagnées et 6 Françaises
+// nulles ; avec les Blancs, 8 Gambits dame nuls. (Les parties du joueur de test : des Italiennes, 50 % avec les Blancs.)
+const FAUX_ADVERSAIRE = `
+    const mk=(n,white,res,url,pgn)=>Array.from({length:n},(_,i)=>{const me={username:'Rival',result:res,rating:1600},them={username:'x'+i,result:res==='win'?'resigned':res==='agreed'?'agreed':'win',rating:1600};
+      return {time_class:'rapid',rules:'chess',end_time:1780000000+i,white:white?me:them,black:white?them:me,pgn:'[ECOUrl "https://www.chess.com/openings/'+url+'"]\\n\\n'+pgn+' 1-0'}});
+    const games=[...mk(20,false,'resigned','Italian-Game','1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5'),...mk(20,false,'win','Sicilian-Defense-Open','1. e4 c5 2. Nf3 d6'),
+      ...mk(6,false,'agreed','French-Defense','1. e4 e6 2. d4 d5'),...mk(8,true,'agreed','Queens-Gambit-Declined','1. d4 d5 2. c4 e6')];
+    const vrai=window.fetch;window.fetch=async u=>({ok:true,status:200,json:async()=>/archives$/.test(u)?{archives:['https://exemple.invalid/a']}:{games}});
+    showTab('adversaire');$('oppSite').value='chesscom';$('oppSite').dispatchEvent(new Event('change'));$('oppCad').value='rapid';$('oppUser').value='rival';
+    try{await analyseOpponent()}finally{window.fetch=vrai}
+    await __t.wait(()=>$('oppMatch'),3000,'tableau des ouvertures : '+__t.text('oppOut').slice(0,120));`;
+
 const SCENARIOS = [
   ['tous les onglets s\'affichent', false, `
     const tabs=[...document.querySelectorAll('.tab')].map(t=>t.dataset.tab);__t.ok(tabs.length>3,'onglets introuvables');
@@ -188,6 +200,20 @@ const SCENARIOS = [
     __t.ok(['best','bon','ok','mat'].includes(c.judge.v)&&__t.text('fFeedback').includes(c.judge.san),'coup de Stockfish jugé bon : '+__t.text('fFeedback'));
     __t.ok(!/◀/.test(__t.text('fFeedback')),'pas de ◀ dans les finales');
     return __t.text('fFeedback')`],
+  ['adversaire : tes ouvertures face aux siennes', false, FAUX_ADVERSAIRE + `
+    const row=(col,re)=>[...document.querySelectorAll('#oppMatch tr[data-sig]')].find(r=>r.cells[0].textContent===col&&re.test(r.cells[1].textContent));
+    const it=row('Blancs',/Italian/),si=row('Blancs',/Sicilian/),qg=row('Noirs',/Queens Gambit/);
+    __t.ok(it&&it.dataset.sig==='1','Italienne à viser : '+(it&&it.textContent));__t.ok(/1\\.e4 e5 2\\.Nf3 Nc6 3\\.Bc4/.test(it.textContent),'ligne commune : '+it.textContent);
+    __t.ok(/viser/.test(it.cells[2].textContent)&&/50/.test(it.cells[4].textContent)&&/\\(6\\)/.test(it.cells[4].textContent)&&/^0/.test(it.cells[5].textContent),'scores : '+it.textContent);
+    __t.ok(si&&si.dataset.sig==='null','Sicilienne à préparer (jamais jouée)');__t.ok(qg&&qg.dataset.sig==='null','ses Blancs face à tes Noirs');
+    __t.ok(familyKey("Queen's Gambit Declined: Exchange")===familyKey('Queens Gambit Declined'),'même ouverture sur les deux sites');
+    // écart faible : pas de conseil ; mauvais score du joueur là où l'adversaire gagne : à éviter
+    const g=(n,p)=>Array.from({length:n},()=>({white:false,pts:p,opening:'Italian Game',moves:['e4']})),o=(n,p)=>g(n,p).map(x=>({...x,opening:'French Defense'}));
+    const me=(n,p,f)=>Array.from({length:n},()=>({couleur:'Blancs',pts:p,famille:f}));
+    const sig=(h,m)=>matchups(h,m).find(r=>r.name==='Italian Game').sig;
+    __t.ok(sig([...g(20,1),...o(20,0)],[...me(20,0,'Italian Game'),...me(20,1,'French Defense')])===-1,'à éviter');
+    __t.ok(sig([...g(10,.5),...o(10,.5)],[...me(10,.5,'Italian Game'),...me(10,.5,'French Defense')])===0,'pas d\\'écart');
+    return it.textContent`],
 ];
 
 // LANGUE=en : la page est en anglais ; on parcourt chaque onglet et chaque mode d'entraînement à la recherche de texte
@@ -204,6 +230,9 @@ const SCENARIOS_EN = [
     for(const m of MODES){setMode(m);await new Promise(r=>setTimeout(r,200));look('mode '+m)}
     __t.ok(!found.size,found.size+' lignes restées en français : '+[...found].slice(0,60).join(' ¦ '));
     return tabs.length+' onglets, '+MODES.length+' modes'`],
+  ['en anglais : préparation d\'un adversaire', false, `
+    const found=__fr;found.clear();` + FAUX_ADVERSAIRE + `__look('adversaire');
+    __t.ok(!found.size,'lignes restées en français : '+[...found].join(' ¦ '));return 'ok'`],
   ['en anglais : messages des exercices', false, `
     const found=__fr;found.clear();const look=__look,pause=()=>new Promise(r=>setTimeout(r,150));
     showTab('entrainement');setMode('coup');await __t.wait(()=>cur,3000,'position');const c=cur,b=c.best;

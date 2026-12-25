@@ -1,6 +1,7 @@
 /* ---------- préparer un adversaire ---------- */
 // Ses parties publiques récentes, téléchargées depuis le navigateur (les API Chess.com et Lichess l'autorisent).
 const OPP_MAX=150;   // parties analysées au maximum
+const MATCHUP_MIN=5; // parties minimum, de chaque côté, pour comparer une ouverture
 const OPP_CADENCES={chesscom:['rapid','blitz','bullet','daily'],lichess:['rapid','blitz','bullet','classical','correspondence','ultraBullet']};
 const FAMILY_WORDS=['Defense','Opening','Game','Gambit','Attack','System','Countergambit'];
 function openingFamily(name){   // même règle que opening_family() côté Python
@@ -20,7 +21,7 @@ async function fetchChesscom(user,cadence){
   games.filter(g=>g.time_class===cadence&&g.rules==='chess').reverse().forEach(g=>{
    const white=g.white.username.toLowerCase()===user.toLowerCase(),me=white?g.white:g.black,eco=(g.pgn.match(/\[ECOUrl "([^"]+)"\]/)||[])[1]||g.eco||'';
    out.push({white,pts:me.result==='win'?1:DRAWS.includes(me.result)?.5:0,fin:me.result==='win'?(white?g.black:g.white).result:me.result,rating:me.rating,
-    opp:(white?g.black:g.white).username,opening:openingFamily(eco.split('/').pop().replace(/-+/g,' ')||tx('Inconnue')),moves:pgnMoves(g.pgn).slice(0,4),date:g.end_time*1000})})}
+    opp:(white?g.black:g.white).username,opening:openingFamily(eco.split('/').pop().replace(/-+/g,' ')||tx('Inconnue')),moves:pgnMoves(g.pgn).slice(0,20),date:g.end_time*1000})})}
  return out.slice(0,OPP_MAX)}
 
 async function fetchLichess(user,cadence){
@@ -30,12 +31,35 @@ async function fetchLichess(user,cadence){
   const white=(g.players.white.user||{}).id===user.toLowerCase(),me=white?g.players.white:g.players.black,them=white?g.players.black:g.players.white;
   const fin={mate:'checkmated',resign:'resigned',outoftime:'timeout',timeout:'abandoned'}[g.status]||g.status;
   return {white,pts:!g.winner?.5:(g.winner==='white')===white?1:0,fin,rating:me.rating,opp:(them.user||{}).name||tx('Anonyme'),
-   opening:openingFamily((g.opening||{}).name||tx('Inconnue')),moves:g.moves.split(' ').slice(0,4),date:g.lastMoveAt}})}
+   opening:openingFamily((g.opening||{}).name||tx('Inconnue')),moves:g.moves.split(' ').slice(0,20),date:g.lastMoveAt}})}
 
 function oppTable(rows,label){
  return `<table><tr><th>${label}</th><th class="num">${tx('Parties')}</th><th class="num">${tx('Son score')}</th></tr>${rows.map(([k,l])=>{const s=100*l.reduce((t,g)=>t+g.pts,0)/l.length;
   return `<tr><td>${esc(k)}</td><td class="num">${l.length}</td><td class="num ${s>=60?'loss':s<=40?'win':''}">${fmt(s,0)}${PC}</td></tr>`}).join('')||'<tr><td colspan="3" class="empty">—</td></tr>'}</table>`}
 const groupBy=(list,f)=>Object.entries(list.reduce((o,g)=>{const k=f(g);if(k)(o[k]??=[]).push(g);return o},{})).sort((a,b)=>b[1].length-a[1].length);
+
+/* Tes ouvertures face aux siennes. Ses parties avec une couleur sont comparées aux tiennes avec l'autre, par famille d'ouverture.
+   Avantage = (ton score − ta moyenne avec cette couleur) − (son score − sa moyenne avec la sienne) ; au-delà de 2 écarts-types
+   (hasard des deux échantillons), l'ouverture est à viser (1) ou à éviter (−1), sinon 0. `sig` null : tu ne l'as presque jamais jouée. */
+const familyKey=name=>openingFamily(name).normalize('NFD').toLowerCase().replace(/[^a-z]/g,'');   // Chess.com : « Queens Gambit », Lichess : « Queen's Gambit »
+const meanPts=l=>l.reduce((t,g)=>t+g.pts,0)/l.length;
+function commonLine(list){const out=[];let l=list;   // coups communs à au moins 60 % de ses parties dans cette ouverture
+ for(let i=0;i<10;i++){const top=groupBy(l,g=>g.moves[i])[0];if(!top||top[1].length<.6*list.length)break;out.push(top[0]);l=top[1]}
+ return out.map((m,i)=>i%2?m:(i/2+1)+'.'+m).join(' ')}
+function matchups(games,mine){const rows=[];
+ for(const col of ['Blancs','Noirs']){const his=games.filter(g=>g.white===(col==='Noirs')),my=mine.filter(g=>g.couleur===col&&g.famille);
+  if(!his.length)continue;const mh=meanPts(his),mm=my.length?meanPts(my):null;
+  for(const [k,l] of groupBy(his,g=>familyKey(g.opening))){if(l.length<MATCHUP_MIN)continue;
+   const m=my.filter(g=>familyKey(g.famille)===k),row={col,name:l[0].opening,line:commonLine(l),share:l.length/his.length,hn:l.length,hs:meanPts(l),mn:m.length,ms:m.length?meanPts(m):null,sig:null,adv:null};
+   if(m.length>=MATCHUP_MIN){row.adv=(row.ms-mm)-(row.hs-mh);
+    const se=Math.sqrt(Math.max(mm*(1-mm),.05)/m.length+Math.max(mh*(1-mh),.05)/l.length);row.sig=Math.abs(row.adv)>2*se?Math.sign(row.adv):0}
+   rows.push(row)}}
+ return rows.sort((a,b)=>a.col.localeCompare(b.col)||b.share-a.share)}
+function matchupHTML(rows){
+ const VERDICT={1:`<span class="win">${tx('À viser')}</span>`,'-1':`<span class="loss">${tx('À éviter')}</span>`,0:`<span class="muted">${tx('Pas d\'écart net')}</span>`,null:tx('À préparer')};
+ return `<section class="panel" id="oppMatch"><h2>${tx('Tes ouvertures face aux siennes')}</h2><p class="sub">${tx('Les ouvertures qu\'il joue, avec ton score et le sien. Toutes tes parties de ce rapport comptent, quelle que soit la cadence.')}</p>
+  <div class="tablewrap"><table><tr><th>${tx('Ta couleur')}</th><th>${tx('Ouverture')}</th><th>${tx('Verdict')}</th><th class="num">${tx('Il la joue')}</th><th class="num">${tx('Ton score')}</th><th class="num">${tx('Son score')}</th></tr>${rows.map(r=>`<tr data-sig="${r.sig}"><td>${COLOR_LABEL[r.col]}</td><td>${esc(r.name)}<br><span class="muted">${esc(r.line)}</span></td><td>${VERDICT[r.sig]}</td><td class="num">${fmt(100*r.share,0)}${PC}</td><td class="num">${r.mn?fmt(100*r.ms,0)+PC:'—'} <span class="muted">(${r.mn})</span></td><td class="num">${fmt(100*r.hs,0)}${PC} <span class="muted">(${r.hn})</span></td></tr>`).join('')||`<tr><td colspan="6" class="empty">${tx('Aucune ouverture avec au moins {n} de ses parties.',{n:MATCHUP_MIN})}</td></tr>`}</table></div>
+  <p class="note">${tx('Entre parenthèses : le nombre de parties. « À viser » : tu y marques plus que d\'habitude et lui moins, au-delà du hasard ; « À éviter » : l\'inverse. « À préparer » : il la joue, mais tu as moins de {n} parties dedans.',{n:MATCHUP_MIN})}</p></section>`}
 
 async function analyseOpponent(){const user=$('oppUser').value.trim(),site=$('oppSite').value,cadence=$('oppCad').value;if(!user)return;
  $('oppGo').disabled=true;$('oppOut').innerHTML=`<p class="muted">${tx('Téléchargement des parties…')}</p>`;
@@ -60,6 +84,7 @@ async function analyseOpponent(){const user=$('oppUser').value.trim(),site=$('op
    <div class="kpi"><div class="label">${tx('Contre toi')}</div><div class="value">${h2h.length?vnd(h):'—'}</div><div class="hint">${h2h.length?tx('tes victoires-nulles-défaites'):tx('aucune partie dans ce rapport')}</div></div></div>
   <section class="panel"><h2>${tx('Points à exploiter')}</h2><ul class="insights">${tips.map(t=>`<li>${t}</li>`).join('')||`<li class="muted">${tx('Pas de faiblesse nette sur cet échantillon.')}</li>`}</ul>
    <p class="note">${tx('Premier coup avec les Blancs : {l}',{l:share(firstW,asW.length)})}<br>${tx('Contre 1.e4 : {l}',{l:share(vsE4,vsE4.reduce((t,[,l])=>t+l.length,0))})}<br>${tx('Contre 1.d4 : {l}',{l:share(vsD4,vsD4.reduce((t,[,l])=>t+l.length,0))})}</p></section>
+  ${matchupHTML(matchups(games,D.games))}
   <div class="charts"><section class="panel"><h2>${tx('Ses ouvertures avec les Blancs')}</h2><div class="tablewrap">${oppTable(groupBy(asW,g=>g.opening).slice(0,12),tx('Ouverture'))}</div></section>
    <section class="panel"><h2>${tx('Ses ouvertures avec les Noirs')}</h2><div class="tablewrap">${oppTable(groupBy(asB,g=>g.opening).slice(0,12),tx('Ouverture'))}</div></section></div>
   <p class="note">${tx('Score de ton adversaire : en rouge ses points forts ({a} ou plus), en vert ses points faibles ({b} ou moins). Sous 10 parties, ce sont des pistes plutôt que des certitudes.',{a:'60'+PC,b:'40'+PC})}</p>`}

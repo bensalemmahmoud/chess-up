@@ -78,5 +78,17 @@
   "Ses ouvertures avec les Noirs": "Their openings with Black",
   "Ouverture": "Opening",
   "Score de ton adversaire : en rouge ses points forts ({a} ou plus), en vert ses points faibles ({b} ou moins). Sous 10 parties, ce sont des pistes plutôt que des certitudes.": "Your opponent's score: strengths in red ({a} or more), weaknesses in green ({b} or less). Under 10 games, treat these as leads rather than certainties.",
-  "Téléchargement impossible.": "Download failed."
+  "Téléchargement impossible.": "Download failed.",
+
+  "À viser": "Aim for it",
+  "À éviter": "Avoid",
+  "Pas d'écart net": "No clear gap",
+  "À préparer": "Prepare it",
+  "Tes ouvertures face aux siennes": "Your openings against theirs",
+  "Les ouvertures qu'il joue, avec ton score et le sien. Toutes tes parties de ce rapport comptent, quelle que soit la cadence.": "The openings they play, with your score and theirs. All your games in this report count, whatever the time control.",
+  "Ta couleur": "Your colour",
+  "Il la joue": "They play it",
+  "Aucune ouverture avec au moins {n} de ses parties.": "No opening with at least {n} of their games.",
+  "Entre parenthèses : le nombre de parties. « À viser » : tu y marques plus que d'habitude et lui moins, au-delà du hasard ; « À éviter » : l'inverse. « À préparer » : il la joue, mais tu as moins de {n} parties dedans.": "In brackets: the number of games. “Aim for it”: you score more than usual there and they score less, beyond chance; “Avoid”: the opposite. “Prepare it”: they play it, but you have fewer than {n} games in it.",
+  "Verdict": "Verdict"
 }
