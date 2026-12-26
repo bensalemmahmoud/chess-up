@@ -214,6 +214,36 @@ const SCENARIOS = [
     __t.ok(sig([...g(20,1),...o(20,0)],[...me(20,0,'Italian Game'),...me(20,1,'French Defense')])===-1,'à éviter');
     __t.ok(sig([...g(10,.5),...o(10,.5)],[...me(10,.5,'Italian Game'),...me(10,.5,'French Defense')])===0,'pas d\\'écart');
     return it.textContent`],
+  ['adversaire : s\'entraîner contre ses ouvertures', false, `
+    // sans moteur : preEval et engineReply remplacés (évaluation nulle, coup imposé)
+    const pre0=preEval,rep0=engineReply;preEval=async()=>({score:0,from:'a2',to:'a3'});engineReply=async()=>({from:'a7',to:'a6',after:300});
+    try{const btn=re=>[...document.querySelectorAll('#oppMatch tr[data-sig]')].find(r=>re.test(r.cells[1].textContent)).querySelector('[data-ct]');
+     const mine=n=>__t.wait(()=>!ct.busy&&ct.G.history().length===n,3000,'à toi après '+n+' coups : '+ct.G.history());
+     btn(/French/).click();__t.ok(ct.me==='w'&&/French/.test(__t.text('ctTitle')),'Française, toi avec les Blancs');
+     __t.move('ctBoard','e2','e4');await mine(2);__t.ok(ct.G.history()[1]==='e6','sa Française : '+ct.G.history());
+     __t.ok(/6 de ses 6/.test(__t.text('ctInfo')),'fréquence : '+__t.text('ctInfo'));
+     __t.move('ctBoard','b2','b3');await mine(4);__t.ok(ct.G.history()[3]==='a6'&&/absente/.test(__t.text('ctInfo'))&&/1600/.test(__t.text('ctInfo')),'hors de ses parties : Stockfish à son niveau : '+__t.text('ctInfo'));
+     await __t.wait(()=>ct.judge?.bad&&/b3/.test(__t.text('ctFb')),3000,'coup jugé');
+     $('ctBack').click();__t.ok(ct.G.history().join(' ')==='e4 e6','◀ reprend ton coup et sa réponse');
+     __t.move('ctBoard','d2','d4');await mine(4);__t.ok(ct.G.history()[3]==='d5','retour dans ses parties');
+     $('ctStop').click();__t.ok(document.querySelector('#ctFb .recap')&&!/b3/.test(document.querySelector('#ctFb .recap').textContent),'bilan sans le coup repris');
+     $('ctBack').click();$('ctBack').click();__t.ok(ct.G.history().length===0&&$('ctBack').disabled&&!ct.over,'retour au départ');
+     btn(/Queens/).click();await mine(1);__t.ok(ct.me==='b'&&ct.G.history()[0]==='d4','avec les Noirs, il commence');
+     $('ctAgain').click();$('ctBack').disabled||$('ctBack').click();await mine(1);
+     document.querySelector('#ctPanel [data-ct="Blancs"]').click();__t.ok(ct.me==='w'&&ct.row===null,'toutes ses ouvertures');
+     // interversion : même position par un autre ordre de coups ; tirage : fréquence, puis variété
+     const T=new Chess();['Nf3','d5','d4'].forEach(s=>T.move(s));const g1={white:false,moves:['d4','d5','Nf3','Nf6']},g2={white:false,moves:['d4','d5','Nf3','e6']},B=await opponentBook([g1,g2]);
+     __t.ok(bookAt(B,ctKey(T)).e6===1&&bookAt(B,ctKey(T)).Nf6===1,'interversion');__t.ok(!bookAt(B,ctKey(T),new Set([g1])).e6,'ouverture choisie d\\'abord');
+     __t.ok(bookAt(B,ctKey(T),new Set()).e6===1&&bookAt(B,'inconnue')===null,'sinon toutes ses parties');
+     const seen={};__t.ok(bookMove({c5:3,e5:1},seen,'k',()=>.7).san==='c5'&&bookMove({c5:3,e5:1},seen,'k',()=>.7).san==='e5','un coup déjà vu sort moins souvent');
+    }finally{preEval=pre0;engineReply=rep0}
+    return __t.text('ctTitle')`],
+  ['adversaire : entraînement avec le vrai Stockfish', true, `
+    document.querySelector('#ctPanel [data-ct="Blancs"]').click();__t.move('ctBoard','g2','g4');
+    await __t.wait(()=>!ct.busy&&ct.G.history().length===2&&ct.judge,120000,'réponse et jugement : '+__t.text('ctFb'));
+    __t.ok(ct.judge.bad,'1.g4 jugé : '+__t.text('ctFb'));
+    $('ctHint').click();await __t.wait(()=>document.querySelector('#ctBoard svg.arrow'),60000,'flèche');
+    return __t.text('ctFb')`],
 ];
 
 // LANGUE=en : la page est en anglais ; on parcourt chaque onglet et chaque mode d'entraînement à la recherche de texte
@@ -232,6 +262,9 @@ const SCENARIOS_EN = [
     return tabs.length+' onglets, '+MODES.length+' modes'`],
   ['en anglais : préparation d\'un adversaire', false, `
     const found=__fr;found.clear();` + FAUX_ADVERSAIRE + `__look('adversaire');
+    const pre0=preEval,rep0=engineReply;preEval=async()=>({score:0,from:'a2',to:'a3'});engineReply=async()=>({from:'a7',to:'a6',after:300});
+    try{document.querySelector('#ctPanel [data-ct="Blancs"]').click();__t.move('ctBoard','e2','e4');await __t.wait(()=>!ct.busy&&ct.G.history().length===2,3000,'sa réponse');__look('entraînement : ses coups');
+     __t.move('ctBoard','a2','a4');await __t.wait(()=>!ct.busy&&ct.judge,3000,'jugement');__look('entraînement : Stockfish');$('ctStop').click();__look('entraînement : bilan')}finally{preEval=pre0;engineReply=rep0}
     __t.ok(!found.size,'lignes restées en français : '+[...found].join(' ¦ '));return 'ok'`],
   ['en anglais : messages des exercices', false, `
     const found=__fr;found.clear();const look=__look,pause=()=>new Promise(r=>setTimeout(r,150));

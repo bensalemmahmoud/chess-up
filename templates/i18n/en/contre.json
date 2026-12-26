@@ -1,0 +1,14 @@
+{
+  "T'entraîner contre ses ouvertures": "Practise against their openings",
+  "Joue ton répertoire depuis le premier coup : il répond comme dans ses parties, puis Stockfish continue à peu près à son niveau. Chacun de tes coups est jugé.": "Play your repertoire from move one: they answer as in their own games, then Stockfish carries on at roughly their level. Each of your moves is judged.",
+  "Jouer avec les Blancs": "Play White",
+  "Jouer avec les Noirs": "Play Black",
+  "Arrêter et voir le bilan": "Stop and see the summary",
+  "Toutes ses ouvertures": "All their openings",
+  "Il a joué {m} dans sa seule partie passée par cette position.": "They played {m} in their only game that reached this position.",
+  "Il joue {m} dans {n} de ses {t} parties passées par cette position.": "They play {m} in {n} of their {t} games that reached this position.",
+  "Position absente de ses parties : Stockfish continue au niveau ≈ {e} Elo.": "This position is not in their games: Stockfish carries on at about {e} Elo.",
+  "Position absente de ses parties : Stockfish continue à pleine force.": "This position is not in their games: Stockfish carries on at full strength.",
+  "Échec et mat : tu as perdu.": "Checkmate: you lost.",
+  "Il réfléchit…": "They are thinking…"
+}
