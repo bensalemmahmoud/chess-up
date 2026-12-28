@@ -188,13 +188,14 @@ $('vaCauses').addEventListener('click',e=>{const b=e.target.closest('[data-train
 $('vaEval').innerHTML=[4,3,2,1,0].map(i=>`<button data-ev="${i}">${EVAL_LABELS[i]}</button>`).join('');
 $('vaEval').addEventListener('click',e=>{const b=e.target.closest('[data-ev]');if(b&&!vaCur?.busy){vaCur.ev=+b.dataset.ev;vaDraw()}});
 // Clavier d'échecs : écrit dans le dernier champ touché, sans ouvrir le clavier du téléphone
-$('vaKeys').innerHTML=[LANG==='fr'?['R','D','T','F','C']:['K','Q','R','B','N'],[...'abcdefgh'],[...'12345678'],['x','O-O','O-O-O','␣','⌫']]
+function chessKeys(el,field,done){el.innerHTML=[LANG==='fr'?['R','D','T','F','C']:['K','Q','R','B','N'],[...'abcdefgh'],[...'12345678'],['x','O-O','O-O-O','␣','⌫']]
  .map(r=>`<div>${r.map(k=>`<button type="button" data-key="${k}">${k==='␣'?tx('espace'):k}</button>`).join('')}</div>`).join('');
+ el.addEventListener('click',e=>{const k=e.target.closest('[data-key]')?.dataset.key;if(!k)return;const f=field();
+  f.value=k==='⌫'?f.value.slice(0,-1):f.value+(k==='␣'?' ':k);done?.()})}
+chessKeys($('vaKeys'),()=>$(vaField),vaCount);
 $('vaKeysBox').open=matchMedia('(pointer:coarse)').matches;
 ['vaCand','vaLine','vaAlt'].forEach(id=>$(id).addEventListener('focus',()=>{vaField=id;
  if(vaCur&&!vaCur.done)vaEval(vaCur,new Chess(vaCur.m.fen),VA_FIRST_MS,VA_MULTI).catch(()=>{})}));   // Stockfish se charge pendant que tu réfléchis
-$('vaKeys').addEventListener('click',e=>{const k=e.target.closest('[data-key]')?.dataset.key;if(!k)return;const f=$(vaField);
- f.value=k==='⌫'?f.value.slice(0,-1):f.value+(k==='␣'?' ':k);vaCount()});
 $('vaLine').addEventListener('input',vaCount);$('vaLen').addEventListener('change',vaCount);
 $('vaGo').onclick=()=>vaCorrect();$('vaNext').onclick=()=>vaNext();
 $('vaBack').onclick=()=>{if(vaCur?.done&&vaCur.view>0){vaCur.view--;vaDraw()}};

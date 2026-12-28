@@ -309,7 +309,8 @@ const MODE_DESC={coup:tx('Rejoue tes propres erreurs jusqu\'à trouver le bon co
  variante:tx('Écris ce que tu calcules sans bouger les pièces : Stockfish corrige ta variante coup par coup et te dit d\'où vient l\'erreur.'),
  visu:tx('Voir l\'échiquier dans ta tête : 5 à 10 minutes par jour, en montant de niveau à ton rythme.'),
  juger:tx('Des questions courtes sur le jugement : coups forcés, position calme ou non, échanges, finales, comparaison de deux positions.'),
- aveugle:tx('Lis une suite de coups sans que l\'échiquier bouge, puis trouve le meilleur coup : l\'entraînement du calcul.')};
+ aveugle:tx('Lis une suite de coups sans que l\'échiquier bouge, puis trouve le meilleur coup : l\'entraînement du calcul.'),
+ sansvoir:tx('Une partie contre Stockfish sans voir les pièces, depuis le début ou depuis une position que tu as mémorisée.')};
 const modeId=m=>'mode'+m[0].toUpperCase()+m.slice(1);
 function setMode(m){if(!MODES.includes(m))m='coup';MODES.forEach(x=>$(modeId(x)).hidden=x!==m);
  document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('active',b.dataset.mode===m));

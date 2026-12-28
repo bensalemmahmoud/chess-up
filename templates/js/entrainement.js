@@ -95,7 +95,7 @@ function nextCard(){if(cur&&!cur.done&&cur.failed)grade(false);cur=null;
   if(best)cur={m,g:D.games[m.g],game:new Chess(m.fen),best,color:m.fen.split(' ')[1],sel:null,last:null,hint:0,failed:false,done:false,locked:false,pv:null,redo:[],wins:{},pre:{},log:{},judge:null,jc:null}}
  if(!cur){$('board').innerHTML='';$('tMeta').textContent='';$('tTitle').textContent=tx('Rien à revoir aujourd\'hui dans ce thème');$('tLinks').innerHTML='';setFeedback('','');
   $('tPrompt').innerHTML=tx('Change de thème, ou <a href="#" id="tAll">reprends toutes les positions de ce thème</a>.');$('tAll').onclick=e=>{e.preventDefault();buildQueue(true)};
-  $('tHint').disabled=$('tSolve').disabled=$('tBack').disabled=$('tFwd').disabled=true;$('tPlay').hidden=$('tWhy').hidden=$('tEval').hidden=$('tLevelBox').hidden=true;$('tWhyOut').innerHTML='';updateStats();return}
+  $('tHint').disabled=$('tSolve').disabled=$('tBack').disabled=$('tFwd').disabled=true;$('tPlay').hidden=$('tBlind').hidden=$('tWhy').hidden=$('tEval').hidden=$('tLevelBox').hidden=true;$('tWhyOut').innerHTML='';updateStats();return}
  const g=cur.g,m=cur.m;$('tWhyOut').innerHTML='';
  const ph=tx(PHASE[m.ph]),d=m.date||tx('sans date');
  $('tMeta').textContent=m.rep?tx('Ton répertoire · position rencontrée dans {c} parties · {ph}',{c:m.count,ph})
@@ -120,7 +120,7 @@ function draw(){const c=cur,mine=!c.pv||c.game.turn()===c.color;
  $('tLevelBox').hidden=!c.done||!!c.pv;
  $('tEval').hidden=!c.pv;if(c.pv)evalBar($('tEval'),c.pv.win??c.pv.start,c.color);
  $('tBack').disabled=!c.done||c.locked||!c.game.history().length;$('tFwd').disabled=c.locked||!c.redo.length;
- $('tPlay').hidden=!c.done;$('tPlay').textContent=c.pv?tx('Arrêter la partie'):tx('Jouer la suite contre Stockfish');$('tWhy').hidden=!c.done||!!c.pv}
+ $('tPlay').hidden=!c.done;$('tPlay').textContent=c.pv?tx('Arrêter la partie'):tx('Jouer la suite contre Stockfish');$('tWhy').hidden=!c.done||!!c.pv;$('tBlind').hidden=!c.done||!!c.pv||c.game.game_over()}
 
 function play(from,to){const c=cur,m=c.m,isBest=from===c.best.from&&to===c.best.to;
  const mv=c.game.move({from,to,promotion:isBest&&c.best.promotion||'q'});c.sel=null;c.last=[from,to];
@@ -200,6 +200,7 @@ $('tHint').onclick=()=>{const c=cur;if(!c)return;
 $('tSolve').onclick=()=>{if(!cur||cur.done||cur.locked)return;cur.failed=true;grade(false);cur.game.move(cur.best.san);cur.last=[cur.best.from,cur.best.to];cur.sel=null;
  setFeedback('ko',tx('Solution : {b}. {note} La position reviendra dans la séance.',{b:`<b>${esc(cur.m.best)}</b>`,note:gameNote()}));draw()};
 $('tNext').onclick=()=>nextCard();
+$('tBlind').onclick=()=>{const c=cur;if(c?.done&&!c.pv&&!c.locked)paFrom(c.game.fen(),c.color)};   // la position affichée, sans voir les pièces (sans_voir.js)
 
 /* Pourquoi ? Une fois l'exercice terminé : la suite de Stockfish après le meilleur coup, ce qu'elle change, la menace
    adverse, et la réfutation du coup joué en partie. « Rejouer » charge la variante dans ◀/▶ */

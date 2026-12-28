@@ -197,6 +197,33 @@ const SCENARIOS = [
     __t.ok(vaCur.res.alts[0].from===0,'variante secondaire depuis le départ');
     $('vaWhy').click();await __t.wait(()=>document.querySelector('#vaOut [data-line]'),60000,'explication');document.querySelector('#vaOut [data-line]').click();
     __t.ok(vaCur.view===1,'variante de Stockfish à rejouer');return __t.text('vaFeedback')`],
+  ['partie à l\'aveugle : coups, aides, bilan, reprise', false, `
+    const vrai=Engine.move;Engine.move=async fen=>{const L=new Chess(fen).moves({verbose:true}),x=L.find(m=>m.san==='e5')||L.find(m=>!m.captured)||L[0],u=x.from+x.to;return {from:x.from,to:x.to,promotion:x.promotion,score:0,mate:null,pv:[u],lines:[{u,score:0}]}};
+    const joue=t=>{$('paIn').value=t;$('paGo').click()},pcs=()=>document.querySelectorAll('#paBoard .pc').length,tour=n=>__t.wait(()=>paReady()&&paCur.G.history().length===n,3000,'mon tour après '+n);
+    try{delete srs.sansvoir;setMode('sansvoir');$('paSrc').value='debut';$('paColor').value='w';$('paAide').value='vide';$('paBegin').click();
+     await tour(0);__t.ok(pcs()===0,'échiquier vide');joue('e4');await tour(2);__t.ok(/1\\.\\.\\.e5/.test(__t.text('paLast')),'coup annoncé : '+__t.text('paLast'));__t.ok(!/coup selon|correct/.test(__t.text('paFeedback')),'pas de jugement pendant la partie');
+     joue('Cf3');await tour(4);__t.ok(paCur.G.get('f3').type==='n','notation française');
+     joue('Cf3');__t.ok(paCur.bad===1&&!/Raison/.test(__t.text('paFeedback')),'premier coup impossible');__t.move('paBoard','a4','a5');__t.ok(paCur.bad===2&&/la case a4 est vide/.test(__t.text('paFeedback')),'raison au deuxième : '+__t.text('paFeedback'));
+     joue('d4 d5');__t.ok(paCur.bad===2&&paCur.G.history().length===4,'un seul coup à la fois');
+     $('paPeek').click();__t.ok(pcs()===32-(32-boardOf(paCur.G).filter(Boolean).length)&&paCur.peeks===1,'coup d\\'œil');__t.move('paBoard','d2','d4');__t.ok(paCur.G.history().length===4,'pas de coup pendant le coup d\\'œil');$('paPeek').click();__t.ok(pcs()===0,'caché');
+     __t.move('paBoard','f1','c4');await tour(6);
+     $('paStop').click();__t.ok(pcs()>25&&/3 coups joués/.test(__t.text('paFeedback'))&&/2 coups impossibles/.test(__t.text('paFeedback'))&&/tenu 2 coups/.test(__t.text('paFeedback'))&&/3 coups jugés/.test(__t.text('paFeedback')),'bilan : '+__t.text('paFeedback'));
+     __t.ok(paRec().h.length===1&&!paRec().cur,'historique');$('paBack').click();$('paBack').click();$('paAgain').click();
+     __t.ok(paCur.memo&&pcs()>25&&paCur.G.fen().split(' ')[1]==='w','position à mémoriser');$('paHideBtn').click();await tour(0);__t.ok(pcs()===0,'cachée');joue('d3');await tour(2);
+     paSetup();__t.ok(!$('paResume').hidden,'reprise proposée');$('paResume').click();await tour(2);__t.ok(paCur.G.get('d3')?.type==='p','partie reprise');$('paStop').click();
+     // mat, camp noir, aides, positions collées
+     $('paNew').click();$('paSrc').value='fen';$('paColor').value='w';$('paAide').value='pions';paForm();$('paFen').value='8/8 w';$('paBegin').click();__t.ok(__t.text('paMsg')&&!paCur,'FEN refusé');
+     $('paFen').value='6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1';$('paBegin').click();$('paHideBtn').click();await tour(0);__t.ok(pcs()===3,'pions seulement');joue('Ta8#');await __t.wait(()=>paCur.over,3000,'mat');__t.ok(/tu as gagné/.test(__t.text('paFeedback'))&&$('paAgain').hidden,'mat : '+__t.text('paFeedback'));
+     $('paNew').click();$('paFen').value='1. e4 e5 2. Cf3 Cc6 3. Fb5';$('paColor').value='b';$('paAide').value='jetons';$('paBegin').click();$('paHideBtn').click();await tour(0);
+     __t.ok(pcs()===32&&new Set([...document.querySelectorAll('#paBoard .pc')].map(x=>x.textContent)).size===1,'jetons');__t.ok(document.querySelector('#paBoard .sq').dataset.sq==='h1','échiquier retourné');$('paStop').click();
+     for(const s of ['moi','fort']){$('paNew').click();$('paSrc').value=s;$('paBegin').click();__t.ok(paCur?.memo&&paCur.G.turn()===paCur.color,'départ '+s);$('paStop').click()}
+     $('paNew').click();$('paSrc').value='debut';$('paColor').value='b';paForm();$('paBegin').click();await tour(1);
+     // depuis « Trouver le coup »
+     setMode('coup');cur=null;buildQueue(true);__t.ok($('tBlind').hidden,'caché avant la réponse');$('tSolve').click();const f=cur.game.fen();$('tBlind').click();__t.ok(!$('modeSansvoir').hidden&&paCur.memo&&paCur.fen===f,'position reprise');$('paHideBtn').click();await tour(1);
+     return paRec().h.length+' parties'}finally{Engine.move=vrai}`],
+  ['partie à l\'aveugle : avec le vrai Stockfish', true, `
+    setMode('sansvoir');$('paAide').value='jetons';paNew(new Chess().fen(),'w','debut');for(const [i,t] of ['e4','g4'].entries()){$('paIn').value=t;$('paGo').click();await __t.wait(()=>paReady()&&paCur.G.history().length===2*i+2,90000,'réponse : '+__t.text('paFeedback'))}
+    const last=__t.text('paLast');$('paStop').click();__t.ok(/2 coups jugés/.test(__t.text('paFeedback')),'bilan : '+__t.text('paFeedback'));return last+' · '+__t.text('paFeedback')`],
   ['visualisation : les quatre exercices, difficulté qui s\'adapte', false, `
     setMode('visu');const go=(ex,d)=>{const r=viRec();r.ex=ex;r.d[ex]=d;viSelects();viNext()},bon=()=>viAnswer(viCur.ask.v);
     __t.ok(viDark('a1')&&!viDark('h1')&&viDark('f6'),'couleur des cases');__t.ok(viKnight('b1','f7').length===5||viKnight('b1','f7').length-1===4,'trajet du cavalier : '+viKnight('b1','f7'));
@@ -384,6 +411,10 @@ const SCENARIOS_EN = [
     srs['et:test']={t:1,h:Array.from({length:30},(_,i)=>[i,{ev:50},{d:i%2?2:0,k:i%2?['moi_paire_fous']:['adv_isoles']}])};renderBias();setMode('etude');look('biais');
     setMode('visu');for(const ex of Object.keys(VI_EX))for(let d=0;d<VI_EX[ex].diff.length;d++){viRec().ex=ex;viRec().d[ex]=d;viSelects();viNext();look('visu '+ex);if(viCur.phase==='voir')viHide();look('visu '+ex);if(ex==='mem')viCheck();else viAnswer('x');look('visu '+ex)}
     setMode('aveugle');await pause();look('aveugle');
+    {const vrai=Engine.move;try{Engine.move=async fen=>{const x=new Chess(fen).moves({verbose:true})[0],u=x.from+x.to;return {...x,score:0,mate:null,pv:[u],lines:[{u,score:0}]}};
+     const fini=()=>__t.wait(()=>paReady(),3000,'mon tour');setMode('sansvoir');for(const o of $('paSrc').options){$('paSrc').value=o.value;paForm();look('à l\\'aveugle : départ')}
+     $('paFen').value='zz';$('paBegin').click();look('à l\\'aveugle : refus');$('paFen').value='1. e4 e5 2. Nf3';$('paColor').value='b';$('paBegin').click();look('à l\\'aveugle : mémoriser');$('paHideBtn').click();await fini();
+     $('paMovesBox').open=true;for(const t of ['Qa1','Qa1','Nc6']){$('paIn').value=t;$('paGo').click();look('à l\\'aveugle : '+t)}await fini();look('à l\\'aveugle : tour');$('paPeek').click();look('à l\\'aveugle : coup d\\'œil');$('paPeek').click();$('paStop').click();look('à l\\'aveugle : bilan');paSetup();look('à l\\'aveugle : historique')}finally{Engine.move=vrai}}
     __t.ok(!found.size,found.size+' lignes restées en français : '+[...found].slice(0,60).join(' ¦ '));
     return 'ok'`],
 ];
