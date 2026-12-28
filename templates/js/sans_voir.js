@@ -4,7 +4,7 @@
 // choisie (PA_AIDES). Coups écrits ou joués en touchant deux cases. Rien n'est jugé pendant la partie (ce serait une aide) :
 // le bilan vient à la fin, avec la partie à rejouer et la possibilité de repartir à l'aveugle de n'importe quelle position.
 // Coup impossible : compté, expliqué seulement au deuxième de suite. « Tenu » = coups joués avant la première aide (coup
-// impossible ou coup d'œil). srs.sansvoir = {t, h:[[date, départ, aide, coups, impossibles, coups d'œil, résultat, tenu]…],
+// impossible, coup d'œil ou coup repris). srs.sansvoir = {t, h:[[date, départ, aide, coups, impossibles, coups d'œil, résultat, tenu, coups repris]…],
 // cur : partie en cours, reprise plus tard ou sur un autre appareil (null sinon)}.
 const PA_PEEK_SEC=5,PA_HISTORY=200,PA_MAX_EVAL=150;
 const PA_AIDES={jetons:tx('Pièces en jetons (couleur seulement)'),pions:tx('Pions seulement'),vide:tx('Échiquier vide')};
@@ -13,7 +13,7 @@ let paCur=null;
 const paRec=()=>srs.sansvoir||(srs.sansvoir={t:0,h:[],cur:null});
 const paSay=(cls,html)=>{$('paFeedback').className='feedback '+cls;$('paFeedback').innerHTML=html};
 const paOwn=c=>c.G.history({verbose:true}).filter(m=>m.color===c.color).length;
-function paSave(c){const r=paRec();r.cur=c.over?null:{fen:c.fen,moves:c.G.history(),color:c.color,src:c.src,aide:c.aide,elo:c.elo,bad:c.bad,peeks:c.peeks,slip:c.slip,log:c.log};
+function paSave(c){const r=paRec();r.cur=c.over?null:{fen:c.fen,moves:c.G.history(),color:c.color,src:c.src,aide:c.aide,elo:c.elo,bad:c.bad,peeks:c.peeks,backs:c.backs,slip:c.slip,log:c.log};
  r.t=Date.now();saveSrs()}
 
 /* ----- positions de départ ----- */
@@ -49,10 +49,10 @@ function paStart(){const s=$('paSrc').value,side=$('paColor').value,color=side==
  paNew(fen,col,s)}
 function paNew(fen,color,src){const old=paRec().cur;
  if(old&&old.moves.length>1){const c=paFromSaved(old);c.over=true;paLog(c,'A')}   // la partie abandonnée reste dans l'historique
- paCur={fen,G:new Chess(fen),color,src,aide:$('paAide').value,elo:levelOf($('paLevel')),bad:0,peeks:0,slip:null,log:{},pre:{},miss:0,sel:null,busy:false,peek:false,over:false,view:0,
+ paCur={fen,G:new Chess(fen),color,src,aide:$('paAide').value,elo:levelOf($('paLevel')),bad:0,peeks:0,backs:0,gen:0,slip:null,log:{},pre:{},miss:0,sel:null,busy:false,peek:false,over:false,view:0,
   memo:src!=='debut'};
  paShow();if(paCur.memo)paSay('',tx('Mémorise la position : d\'abord les rois et leurs pions, puis les pièces. Prends ton temps, puis cache-la.'));else paTurn()}
-const paFromSaved=s=>{const G=new Chess(s.fen);s.moves.forEach(m=>G.move(m));return {...s,G,pre:{},miss:0,sel:null,busy:false,peek:false,over:false,view:0,memo:false}};
+const paFromSaved=s=>{const G=new Chess(s.fen);s.moves.forEach(m=>G.move(m));return {...s,backs:s.backs||0,gen:0,G,pre:{},miss:0,sel:null,busy:false,peek:false,over:false,view:0,memo:false}};
 // Depuis un autre exercice : la position affichée, avec les derniers réglages choisis
 function paFrom(fen,color){setMode('sansvoir');paNew(fen,color,'ex')}
 function paShow(){$('paSetup').hidden=true;$('paPlay').hidden=false;$('paIn').value='';$('paMeta').textContent=(paCur.color==='w'?tx('Tu as les Blancs'):tx('Tu as les Noirs'))+' · '+PA_AIDES[paCur.aide]+' · '
@@ -70,25 +70,32 @@ function paDraw(){const c=paCur,flip=c.color==='b',h=c.G.history({verbose:true})
  const last=!c.over&&l&&l.color!==c.color?l:null;$('paLast').hidden=!last;
  if(last){const p=c.G.fen().split(' ');$('paLast').innerHTML=tx('Stockfish joue {m}',{m:`<b>${(p[1]==='b'?p[5]+'.':(p[5]-1)+'...')+esc(last.san)}</b>`})}
  $('paNav').hidden=!c.over;$('paBack').disabled=c.view===0;$('paFwd').disabled=c.view>=h.length;
- $('paForm').hidden=c.over||c.memo;$('paGo').disabled=$('paPeek').disabled=!mine;$('paPeek').textContent=c.peek?tx('Cacher'):tx('Coup d\'œil ({n} s)',{n:PA_PEEK_SEC});
+ $('paForm').hidden=c.over||c.memo;$('paGo').disabled=$('paPeek').disabled=!mine;$('paUndo').disabled=!paCanUndo(c);$('paPeek').textContent=c.peek?tx('Cacher'):tx('Coup d\'œil ({n} s)',{n:PA_PEEK_SEC});
  $('paHideBtn').hidden=!c.memo;$('paStop').hidden=c.over;$('paNew').hidden=!c.over;
  $('paMovesBox').hidden=!h.length;$('paMoves').innerHTML=paLine(c)}
 
 /* ----- déroulement ----- */
 function paFail(c){if(paCur!==c||c.over)return;c.busy=false;paSay('ko',tx('Stockfish n\'a pas pu démarrer (connexion internet nécessaire).'));paDraw()}
 // À qui de jouer : ton tour (position analysée pendant que tu réfléchis), ou réponse de Stockfish
-function paTurn(ctx){const c=paCur;c.sel=null;
+function paTurn(ctx){const c=paCur,gen=c.gen;c.sel=null;
  if(c.G.game_over())return paEnd();
  if(c.G.turn()===c.color){c.busy=false;void preEval(c.pre,c.G.fen());paSave(c);paSay('',tx('Écris ton coup, ou touche la case de départ puis la case d\'arrivée.'));return paDraw()}
  c.busy=true;paSay('',tx('Stockfish réfléchit…'));paDraw();
- engineReply(c.G.fen(),c.elo).then(async r=>{const p=ctx&&await ctx.pre;if(paCur!==c||c.over)return;
+ engineReply(c.G.fen(),c.elo).then(async r=>{const p=ctx&&await ctx.pre;if(paCur!==c||c.over||c.gen!==gen)return;
   if(p)c.log[ctx.n]=judgeMove(p,ctx.fen,ctx.mv,r.after);
   c.G.move({from:r.from,to:r.to,promotion:r.promotion||'q'});paTurn()})
- .catch(()=>{if(ctx&&paCur===c&&!c.over)c.G.undo();paFail(c)})}   // ton coup est repris : rejoue-le quand la connexion revient
+ .catch(()=>{if(c.gen!==gen)return;if(ctx&&paCur===c&&!c.over)c.G.undo();paFail(c)})}   // ton coup est repris : rejoue-le quand la connexion revient
 function paPlayMove(mv){const c=paCur,fen=c.G.fen(),pre=preEval(c.pre,fen),m=c.G.move({from:mv.from,to:mv.to,promotion:mv.promotion||'q'}),n=c.G.history().length;
  c.miss=0;$('paIn').value='';
  if(!c.G.game_over())return paTurn({pre,fen,mv:m,n});
- c.busy=true;paDraw();pre.then(p=>{if(paCur!==c||c.over)return;if(p)c.log[n]=judgeMove(p,fen,m,terminalScore(c.G));paEnd()})}
+ const gen=c.gen;c.busy=true;paDraw();pre.then(p=>{if(paCur!==c||c.over||c.gen!==gen)return;if(p)c.log[n]=judgeMove(p,fen,m,terminalScore(c.G));paEnd()})}
+// Reprendre ton dernier coup (et la réponse de Stockfish), même pendant qu'il réfléchit : gen annule sa réponse en cours
+const paCanUndo=c=>!c.over&&!c.memo&&!c.peek&&paOwn(c)>0;
+function paUndo(){const c=paCur;if(!c||!paCanUndo(c))return;let m;c.gen++;
+ do m=c.G.undo();while(c.G.turn()!==c.color);
+ const n=c.G.history().length;Object.keys(c.log).forEach(k=>{if(+k>n)delete c.log[k]});
+ c.backs++;c.slip??=paOwn(c);c.miss=0;$('paIn').value='';paTurn();
+ paSay('',tx('Tu as repris {m}. Remets la position d\'avant dans ta tête, puis rejoue.',{m:`<b>${esc(m.san)}</b>`}))}
 function paIllegal(what,why){const c=paCur;c.bad++;c.miss++;c.slip??=paOwn(c);c.sel=null;paSave(c);
  paSay('ko',tx('{m} est impossible.',{m:`<b>${esc(what)}</b>`})+' '+(c.miss>1?tx('Raison : {why}.',{why}):tx('Repasse les derniers coups dans ta tête et cherche la pièce mal placée. Au prochain essai manqué, je te dis pourquoi.')));paDraw()}
 const paReady=()=>{const c=paCur;return c&&!c.over&&!c.memo&&!c.busy&&!c.peek&&c.G.turn()===c.color};
@@ -105,17 +112,18 @@ function paPeek(){const c=paCur;if(c?.peek){c.peek=false;clearTimeout(c.timer);r
  c.timer=setTimeout(()=>{c.peek=false;if(paCur===c)paDraw()},PA_PEEK_SEC*1000)}
 
 /* ----- fin et bilan ----- */
-function paLog(c,res){const r=paRec(),n=paOwn(c);r.cur=null;r.t=Date.now();if(n)r.h=[...r.h,[r.t,c.src,c.aide,n,c.bad,c.peeks,res,c.slip??n]].slice(-PA_HISTORY);saveSrs()}
+function paLog(c,res){const r=paRec(),n=paOwn(c);r.cur=null;r.t=Date.now();if(n)r.h=[...r.h,[r.t,c.src,c.aide,n,c.bad,c.peeks,res,c.slip??n,c.backs]].slice(-PA_HISTORY);saveSrs()}
 function paEnd(){const c=paCur,G=c.G,mate=G.in_checkmate(),res=mate?(G.turn()===c.color?'D':'V'):G.game_over()?'N':'A',n=paOwn(c),held=c.slip??n;
  clearTimeout(c.timer);c.over=true;c.busy=c.peek=c.memo=false;c.view=G.history().length;paLog(c,res);if(n)logAct('sansvoir');
  const head={V:tx('Échec et mat, tu as gagné !'),D:tx('Échec et mat : Stockfish a gagné.'),N:tx('Partie nulle.'),A:tx('Partie arrêtée.')}[res];
- paSay(res==='V'?'ok':'',`<b>${head}</b> `+(n?txn(n,'{n} coup joué à l\'aveugle','{n} coups joués à l\'aveugle')+' · '+txn(c.bad,'{n} coup impossible','{n} coups impossibles')+' · '+txn(c.peeks,'{n} coup d\'œil','{n} coups d\'œil')+'. '
+ paSay(res==='V'?'ok':'',`<b>${head}</b> `+(n?txn(n,'{n} coup joué à l\'aveugle','{n} coups joués à l\'aveugle')+' · '+txn(c.bad,'{n} coup impossible','{n} coups impossibles')+' · '+txn(c.peeks,'{n} coup d\'œil','{n} coups d\'œil')+' · '+txn(c.backs,'{n} coup repris','{n} coups repris')+'. '
   +(held===n?tx('Tu as tenu toute la partie sans aide.'):txn(held,'Tu as tenu {n} coup avant la première aide.','Tu as tenu {n} coups avant la première aide.'))+judgeRecap(c.log,G.history())+' '+tx('Rejoue la partie avec ◀/▶.'):''));paDraw()}
 
 /* ----- commandes ----- */
 $('paAide').innerHTML=Object.entries(PA_AIDES).map(([k,l])=>`<option value="${k}">${l}</option>`).join('');
 $('paLevel').innerHTML=LEVELS.map(([k,,l])=>`<option value="${k}">${esc(l)}</option>`).join('');
-if(LEVELS.some(l=>l[0]==='moi'))$('paLevel').value='moi';
+{let v='moi';try{v=localStorage.getItem('chess-up:niveau-aveugle')||v}catch(e){}if(LEVELS.some(l=>l[0]===v))$('paLevel').value=v}
+$('paLevel').addEventListener('change',e=>{try{localStorage.setItem('chess-up:niveau-aveugle',e.target.value)}catch(err){}});
 chessKeys($('paKeys'),()=>$('paIn'));$('paKeysBox').open=matchMedia('(pointer:coarse)').matches;
 ['paSrc','paAide'].forEach(id=>$(id).addEventListener('change',paForm));
 $('paBegin').onclick=paStart;
@@ -123,7 +131,7 @@ $('paResume').onclick=()=>{const s=paRec().cur;if(!s)return paSetup();paCur=paFr
 $('paHideBtn').onclick=()=>{const c=paCur;if(c?.memo){c.memo=false;paTurn()}};
 $('paGo').onclick=paWrite;$('paIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();paWrite()}});
 $('paBoard').addEventListener('click',e=>{const el=e.target.closest('.sq');if(el)paClick(el.dataset.sq)});
-$('paPeek').onclick=paPeek;$('paStop').onclick=()=>{if(paCur&&!paCur.over)paEnd()};$('paNew').onclick=paSetup;
+$('paPeek').onclick=paPeek;$('paUndo').onclick=paUndo;$('paStop').onclick=()=>{if(paCur&&!paCur.over)paEnd()};$('paNew').onclick=paSetup;
 $('paBack').onclick=()=>{const c=paCur;if(c?.over&&c.view>0){c.view--;paDraw()}};
 $('paFwd').onclick=()=>{const c=paCur;if(c?.over&&c.view<c.G.history().length){c.view++;paDraw()}};
 // Repartir à l'aveugle de la position affichée dans le bilan

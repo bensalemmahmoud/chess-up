@@ -33,8 +33,9 @@ const winPct=cp=>{cp=Math.max(-1000,Math.min(1000,cp));return 50+50*(2/(1+Math.e
 const PLAYOUT_MOVES=20;   // partie contre Stockfish : position « convertie » si toujours gagnante après ce nombre de coups
 // Niveau de Stockfish pour « Jouer la suite » : convertir contre un joueur du niveau visé, pas contre un moteur à pleine force.
 // [clé, Elo (null : pleine force), libellé] ; les Elo Chess.com/Lichess et ceux du moteur ne sont qu'à peu près comparables
-const LEVELS=(()=>{const o=D.objectif,last=[...D.games].reverse().find(g=>g.elo_joueur&&(!o||g.cadence===o.cadence)),me=last?+last.elo_joueur:null;
- return [o?.target&&['obj',o.target,tx('Niveau de l\'objectif (≈ {e} Elo)',{e:o.target})],me&&['moi',me,tx('Ton niveau (≈ {e} Elo)',{e:me})],['max',null,tx('Pleine force')]].filter(Boolean)})();
+const LEVEL_MIN=700,LEVELS=(()=>{const o=D.objectif,last=[...D.games].reverse().find(g=>g.elo_joueur&&(!o||g.cadence===o.cadence)),me=last?+last.elo_joueur:null;
+ return [o?.target&&['obj',o.target,tx('Niveau de l\'objectif (≈ {e} Elo)',{e:o.target})],me&&['moi',me,tx('Ton niveau (≈ {e} Elo)',{e:me})],
+  ...(me?[200,400,600].map(d=>[d,Math.round((me-d)/50)*50]).filter(([,e])=>e>=LEVEL_MIN).map(([d,e])=>['m'+d,e,tx('Plus facile (≈ {e} Elo)',{e})]):[]),['max',null,tx('Pleine force')]].filter(Boolean)})();
 $('tLevel').innerHTML=LEVELS.map(([k,,l])=>`<option value="${k}">${esc(l)}</option>`).join('');
 try{const v=localStorage.getItem('chess-up:niveau');if(LEVELS.some(l=>l[0]===v))$('tLevel').value=v}catch(e){}
 $('tLevel').addEventListener('change',e=>{try{localStorage.setItem('chess-up:niveau',e.target.value)}catch(err){}});

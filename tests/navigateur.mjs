@@ -99,6 +99,7 @@ const SCENARIOS = [
     const n=e=>{const s=new Set();for(let i=0;i<400;i++){const r=pickMove(res,e);s.add(r.from+r.to)}return s};
     const m=n(2500),d=n(1320);__t.ok(!m.has('a2a3')&&!m.has('h2h4')&&m.has('e2e4'),'niveau maître : '+[...m]);
     __t.ok(!d.has('h2h4')&&d.size>=3,'niveau 1320 : plusieurs coups, jamais le coup qui perd 60 points : '+[...d]);
+    const L=LEVELS.map(l=>l[0]+':'+l[1]);__t.ok(LEVELS.filter(l=>/^m\\d/.test(l[0])).length===3&&LEVELS.find(l=>l[0]==='m200')[1]<LEVELS.find(l=>l[0]==='moi')[1],'niveaux plus faciles : '+L);
     __t.ok(pickMove(res,null)===res,'pleine force : le meilleur coup');
     __t.ok(levelTol(2500)<levelTol(1900)&&levelTol(1900)<levelTol(1320),'marge décroissante avec l\\'Elo');
     const j=judgeMove({from:'e2',to:'e4',score:50},'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',{from:'h2',to:'h4',san:'h4'},600);
@@ -207,9 +208,12 @@ const SCENARIOS = [
      joue('d4 d5');__t.ok(paCur.bad===2&&paCur.G.history().length===4,'un seul coup à la fois');
      $('paPeek').click();__t.ok(pcs()===32-(32-boardOf(paCur.G).filter(Boolean).length)&&paCur.peeks===1,'coup d\\'œil');__t.move('paBoard','d2','d4');__t.ok(paCur.G.history().length===4,'pas de coup pendant le coup d\\'œil');$('paPeek').click();__t.ok(pcs()===0,'caché');
      __t.move('paBoard','f1','c4');await tour(6);
-     $('paStop').click();__t.ok(pcs()>25&&/3 coups joués/.test(__t.text('paFeedback'))&&/2 coups impossibles/.test(__t.text('paFeedback'))&&/tenu 2 coups/.test(__t.text('paFeedback'))&&/3 coups jugés/.test(__t.text('paFeedback')),'bilan : '+__t.text('paFeedback'));
+     $('paUndo').click();await tour(4);__t.ok(paCur.G.get('f1')?.type==='b'&&paCur.backs===1&&!paCur.log[5]&&/repris Bc4/.test(__t.text('paFeedback')),'coup repris : '+__t.text('paFeedback'));
+     joue('Fb5');__t.ok(paCur.busy,'Stockfish réfléchit');$('paUndo').click();await tour(4);await new Promise(r=>setTimeout(r,200));__t.ok(paCur.G.history().length===4&&paCur.backs===2,'repris pendant sa réflexion : elle est annulée');
+     joue('Fc4');await tour(6);
+     $('paStop').click();__t.ok(pcs()>25&&/3 coups joués/.test(__t.text('paFeedback'))&&/2 coups impossibles/.test(__t.text('paFeedback'))&&/tenu 2 coups/.test(__t.text('paFeedback'))&&/2 coups repris/.test(__t.text('paFeedback'))&&/3 coups jugés/.test(__t.text('paFeedback')),'bilan : '+__t.text('paFeedback'));
      __t.ok(paRec().h.length===1&&!paRec().cur,'historique');$('paBack').click();$('paBack').click();$('paAgain').click();
-     __t.ok(paCur.memo&&pcs()>25&&paCur.G.fen().split(' ')[1]==='w','position à mémoriser');$('paHideBtn').click();await tour(0);__t.ok(pcs()===0,'cachée');joue('d3');await tour(2);
+     __t.ok(paCur.memo&&pcs()>25&&paCur.G.fen().split(' ')[1]==='w','position à mémoriser');$('paHideBtn').click();await tour(0);__t.ok(pcs()===0&&$('paUndo').disabled,'cachée, rien à reprendre');joue('d3');await tour(2);
      paSetup();__t.ok(!$('paResume').hidden,'reprise proposée');$('paResume').click();await tour(2);__t.ok(paCur.G.get('d3')?.type==='p','partie reprise');$('paStop').click();
      // mat, camp noir, aides, positions collées
      $('paNew').click();$('paSrc').value='fen';$('paColor').value='w';$('paAide').value='pions';paForm();$('paFen').value='8/8 w';$('paBegin').click();__t.ok(__t.text('paMsg')&&!paCur,'FEN refusé');
@@ -255,7 +259,7 @@ const SCENARIOS = [
     go('forces');$('jgCheck').click();__t.ok(/Oubliés/.test(__t.text('jgFeedback'))&&document.querySelector('#jgBoard .sq.zone'),'oublis montrés');
     const vus=new Set();for(let i=0;i<30;i++){c=go('calme');vus.add(c.v);document.querySelector('#jgAns [data-v="'+c.v+'"]').click();__t.ok(c.done&&$('jgFeedback').classList.contains('ok'),'bonne réponse')}
     __t.ok(vus.size===2,'positions calmes et tendues : '+[...vus]);
-    c=go('compare');__t.ok(document.querySelectorAll('#jgDuo .board .sq').length===128,'deux échiquiers');const faux=c.v==='A'?'B':'A';document.querySelector('#jgAns [data-v="'+faux+'"]').click();
+    for(let i=0;i<40;i++)__t.ok(!go('compare').none,'toujours une comparaison');c=jgCur;__t.ok(document.querySelectorAll('#jgDuo .board .sq').length===128,'deux échiquiers');const faux=c.v==='A'?'B':'A';document.querySelector('#jgAns [data-v="'+faux+'"]').click();
     __t.ok($('jgFeedback').classList.contains('ko')&&!$('jgWhy').hidden,'mauvaise réponse expliquée');
     // échange : dames échangées à perte dans une partie, échange conseillé dans une autre position
     const P='3qk3/8/8/8/8/8/3Q4/3K4 w - - 0 1';__t.ok(jgTrade(P,'Qxd8+')&&!jgTrade('3qk3/8/8/8/8/8/3Q4/3K4 w - - 0 1','Qd4'),'échange reconnu');
@@ -414,7 +418,7 @@ const SCENARIOS_EN = [
     {const vrai=Engine.move;try{Engine.move=async fen=>{const x=new Chess(fen).moves({verbose:true})[0],u=x.from+x.to;return {...x,score:0,mate:null,pv:[u],lines:[{u,score:0}]}};
      const fini=()=>__t.wait(()=>paReady(),3000,'mon tour');setMode('sansvoir');for(const o of $('paSrc').options){$('paSrc').value=o.value;paForm();look('à l\\'aveugle : départ')}
      $('paFen').value='zz';$('paBegin').click();look('à l\\'aveugle : refus');$('paFen').value='1. e4 e5 2. Nf3';$('paColor').value='b';$('paBegin').click();look('à l\\'aveugle : mémoriser');$('paHideBtn').click();await fini();
-     $('paMovesBox').open=true;for(const t of ['Qa1','Qa1','Nc6']){$('paIn').value=t;$('paGo').click();look('à l\\'aveugle : '+t)}await fini();look('à l\\'aveugle : tour');$('paPeek').click();look('à l\\'aveugle : coup d\\'œil');$('paPeek').click();$('paStop').click();look('à l\\'aveugle : bilan');paSetup();look('à l\\'aveugle : historique')}finally{Engine.move=vrai}}
+     $('paMovesBox').open=true;for(const t of ['Qa1','Qa1','Nc6']){$('paIn').value=t;$('paGo').click();look('à l\\'aveugle : '+t)}await fini();look('à l\\'aveugle : tour');$('paPeek').click();look('à l\\'aveugle : coup d\\'œil');$('paPeek').click();$('paUndo').click();look('à l\\'aveugle : repris');await fini();$('paIn').value='Nc6';$('paGo').click();await fini();$('paStop').click();look('à l\\'aveugle : bilan');paSetup();look('à l\\'aveugle : historique')}finally{Engine.move=vrai}}
     __t.ok(!found.size,found.size+' lignes restées en français : '+[...found].slice(0,60).join(' ¦ '));
     return 'ok'`],
 ];

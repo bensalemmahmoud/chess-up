@@ -71,8 +71,9 @@ const JG_MAKE={
   return {...x,flip:false,v:String(x.k),opts:[['1',tx('Les Blancs gagnent')],['0',tx('Équilibrée')],['-1',tx('Les Noirs gagnent')]],q:w?tx('Les Blancs jouent. Cette finale est-elle gagnée ?'):tx('Les Noirs jouent. Cette finale est-elle gagnée ?'),
    why:x.k>0?tx('Les Blancs sont gagnants ({p} de chances de gain).',{p}):x.k<0?tx('Les Noirs sont gagnants (il reste {p} de chances de gain aux Blancs).',{p}):tx('La finale est équilibrée ({p} de chances de gain pour les Blancs).',{p})}},
  compare(){const own=jgMine().filter(m=>m.wb-m.wa>=T.imp&&bare(m.best)!==bare(m.san));
-  const x=(own.length&&(!PARTIES.length||Math.random()<.5)?(m=>({fen:m.fen,src:m,best:m.best,other:m.san,n:m.wb-m.wa}))(jgAny(own)):null)
-   ||jgScan((p,k,G,moves)=>{const n=jgLoss(p,k,G.turn()),u=p.b[k];if(!u||u===moves[k]||n<T.imp)return null;const f=G.fen(),b=jgMove(f,jgUci(u)),o=jgMove(f,jgUci(moves[k]));return b&&o?{fen:f,best:b.san,other:o.san,n}:null});
+  const mine=()=>own.length?(m=>({fen:m.fen,src:m,best:m.best,other:m.san,n:m.wb-m.wa}))(jgAny(own)):null;
+  const x=(Math.random()<.5?mine():null)
+   ||jgScan((p,k,G,moves)=>{const n=jgLoss(p,k,G.turn()),u=p.b[k];if(!u||u===moves[k]||n<T.imp)return null;const f=G.fen(),b=jgMove(f,jgUci(u)),o=jgMove(f,jgUci(moves[k]));return b&&o?{fen:f,best:b.san,other:o.san,n}:null})||mine();
   if(!x)return null;const first=Math.random()<.5,w=jgSide(x.fen)==='w',pair=first?[x.best,x.other]:[x.other,x.best];
   return {...x,flip:!w,pair,v:first?'A':'B',opts:[['A',tx('Position A')],['B',tx('Position B')]],
    q:w?tx('Tu as les Blancs, l\'adversaire va jouer. Quelle position préfères-tu ?'):tx('Tu as les Noirs, l\'adversaire va jouer. Quelle position préfères-tu ?'),

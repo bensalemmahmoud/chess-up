@@ -2,9 +2,10 @@
 // Utilisé par « Jouer la suite » (entraînement), les finales et l'explorateur d'ouvertures.
 // Force limitée sans les gaffes de UCI_Elo : Stockfish à pleine force donne ses PLAY_MULTIPV meilleurs coups, et on en tire
 // un au hasard (le meilleur le plus souvent) parmi ceux qui ne perdent pas plus de levelTol(elo) points de chances de gain.
-// Mesuré sur 60 positions : plus aucune erreur ni gaffe, et la précision moyenne monte bien avec le niveau.
-const PLAY_MULTIPV=5,PLAY_MS=1500,PRE_MS=1200;
-const LEVEL_TOL=[[1000,40],[1320,30],[1600,18],[1900,10],[2200,6],[2500,3],[2800,1]];   // [Elo, marge en points de chances de gain]
+// Marges calées sur ce que perdent en moyenne par coup de vrais joueurs Chess.com (parties de 10 et 15 min, 22 000 coups :
+// 7 points vers 1100 Elo, 5 vers 1500, 4,4 vers 1900, 2,6 vers 2300), comparé au tirage sur 280 de leurs positions.
+const PLAY_MULTIPV=10,PLAY_MS=2000,PRE_MS=1200;
+const LEVEL_TOL=[[700,80],[900,68],[1100,55],[1300,42],[1500,36],[1700,31],[1900,27],[2100,22],[2300,14],[2500,9],[2800,3]];   // [Elo, marge en points de chances de gain]
 function levelTol(elo){const L=LEVEL_TOL;if(elo<=L[0][0])return L[0][1];
  for(let i=1;i<L.length;i++)if(elo<=L[i][0]){const [a,ta]=L[i-1],[b,tb]=L[i];return ta+(tb-ta)*(elo-a)/(b-a)}
  return L[L.length-1][1]}

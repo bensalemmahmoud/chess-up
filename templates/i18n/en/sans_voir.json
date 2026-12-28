@@ -62,5 +62,10 @@
   "Continuer à l'aveugle depuis cette position": "Continue blindfold from this position",
   "Nouvelle partie": "New game",
   "Coups de la partie": "Moves of the game",
-  "Tes coups ne sont pas jugés pendant la partie : le bilan arrive à la fin. Un coup impossible n'est pas joué, mais il est compté, comme chaque coup d'œil. Une partie en cours est gardée : tu peux la reprendre plus tard ; en commencer une autre la remplace.": "Your moves are not judged during the game: the review comes at the end. An impossible move is not played, but it is counted, like every peek. A game in progress is kept: you can resume it later; starting another one replaces it."
+  "Tes coups ne sont pas jugés pendant la partie : le bilan arrive à la fin. Un coup impossible n'est pas joué, mais il est compté, comme chaque coup d'œil et chaque coup repris. Une partie en cours est gardée : tu peux la reprendre plus tard ; en commencer une autre la remplace.": "Your moves are not judged during the game: the review comes at the end. An impossible move is not played, but it is counted, like every peek and every move taken back. A game in progress is kept: you can resume it later; starting another one replaces it.",
+  "◀ Reprendre mon coup": "◀ Take back my move",
+  "Tu as repris {m}. Remets la position d'avant dans ta tête, puis rejoue.": "You took back {m}. Put the previous position back in your head, then play again.",
+  "{n} coup repris": "{n} move taken back",
+  "{n} coups repris": "{n} moves taken back",
+  "Plus facile (≈ {e} Elo)": "Easier (≈ {e} Elo)"
 }
