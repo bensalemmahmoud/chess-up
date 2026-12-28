@@ -52,6 +52,14 @@ const FAUX_ADVERSAIRE = `
     try{await analyseOpponent()}finally{window.fetch=vrai}
     await __t.wait(()=>$('oppMatch'),3000,'tableau des ouvertures : '+__t.text('oppOut').slice(0,120));`;
 
+// Faux Stockfish : tout est égal, sauf les positions de `cas` {premiers champs du FEN: {score, u}} ; premier coup légal sinon
+const FAUX_MOTEUR = `
+    const vrai=Engine.move,cas={};Engine.move=async fen=>{const G=new Chess(fen),m=G.moves({verbose:true}).find(x=>!x.captured)||G.moves({verbose:true})[0];
+      const x=cas[fen.split(' ').slice(0,2).join(' ')]||{},u=x.u||m.from+m.to;return {from:u.slice(0,2),to:u.slice(2,4),score:x.score||0,mate:null,pv:x.pv||[u],lines:[{u,score:x.score||0}]}};
+    const ecrit=async(m,cand,line,alt,ev)=>{vaQueue=[m];vaNext();$('vaCand').value=cand;$('vaLine').value=line;$('vaAlt').value=alt||'';vaCur.ev=ev;await vaCorrect();return vaCur.cause};
+    const apres=(fen,...S)=>{const G=new Chess(fen);S.forEach(x=>{if(!G.move(x))throw new Error('coup de test : '+x)});return G.fen().split(' ').slice(0,2).join(' ')};
+    const m=D.moments[1],suite='4...d5 5.exd5 Ca5 6.Fb5+ c6';`;
+
 const SCENARIOS = [
   ['tous les onglets s\'affichent', false, `
     const tabs=[...document.querySelectorAll('.tab')].map(t=>t.dataset.tab);__t.ok(tabs.length>3,'onglets introuvables');
@@ -147,13 +155,103 @@ const SCENARIOS = [
     await __t.wait(()=>dCur?.p.st==='pion_isole',3000,'partie de maître');
     __t.ok(dCur.ply>=21&&dCur.G.turn()==='b','départ à l\\'entrée dans la structure, du côté du gagnant');
     return COURS[coKey].nom`],
+  ['écris ta variante : notation, consignes, puis chaque cause d\'erreur (faux moteur)', false, FAUX_MOTEUR + `
+    try{showTab('entrainement');setMode('variante');__t.ok(vaCur&&!$('modeVariante').hidden&&!$('vaBlock').hidden,'mode ouvert');
+     const san=(t,f)=>vaRead(t,f||new Chess().fen(),vaNotation(t)||VA_FR);
+     __t.ok(san('1.e4 e5 2.Cf3 Cc6 3.Fc4').moves.map(x=>x.san).join(' ')==='e4 e5 Nf3 Nc6 Bc4','notation française');
+     __t.ok(san('e4 e5 Nf3 Nc6 Bc4 Bc5 O-O').moves.length===7,'notation anglaise, roque');__t.ok(san('e2e4 e7e5 g1f3 cc6').moves.length===4,'cases, pièce en minuscule');
+     __t.ok(san('e4 d5 ed5 Dxd5').moves.map(x=>x.san).join(' ')==='e4 d5 exd5 Qxd5','prises sans x : '+san('e4 d5 ed5 Dxd5').moves.map(x=>x.san));
+     __t.ok(san('d4 d5 Cf3 Cf6 Cd2').err,'coup ambigu');__t.ok(/c1, f1/.test(san('e4 e5 Fh4').bad.why),'pourquoi impossible : '+san('e4 e5 Fh4').bad.why);
+     __t.ok(vaBranch('5.d3',m.fen,Array(5))===1&&vaBranch('5...h6',m.fen,Array(5))===2&&vaBranch('9.d3',m.fen,Array(5))===null,'variante secondaire : coup de départ');
+     // consignes : rien n'est compté tant que la variante n'est pas complète
+     __t.ok(!await ecrit(m,'d5',suite,'',2)&&/deux coups candidats/.test(__t.text('vaFeedback')),'deux candidats');
+     __t.ok(!await ecrit(m,'d5 Fc5','d5 exd5 Ca5','',2)&&/Va plus loin/.test(__t.text('vaFeedback')),'au moins 3 coups');
+     __t.ok(!await ecrit(m,'d5 Fc5',suite,'',null)&&/évaluation/.test(__t.text('vaFeedback')),'évaluation demandée');
+     __t.ok(!srs[vaId(m)],'rien enregistré');
+     cas[apres(m.fen)]={u:'d7d5'};
+     __t.ok(await ecrit(m,'d5 Fc5',suite,'',2)==='ok','variante juste : '+vaCur.cause+' '+__t.text('vaFeedback'));
+     __t.ok(srs[vaId(m)].h[0][1]==='ok'&&srs[vaId(m)].h[0][2]===5&&weekAct(weekKey(Date.now())).variante===1,'enregistrée et comptée dans la semaine');
+     $('vaFwd').click();__t.ok(document.querySelector('#vaBoard .sq.last'),'variante à rejouer');
+     __t.ok(await ecrit(m,'d5 Fc5',suite,'',4)==='eval','évaluation à côté');
+     __t.ok(await ecrit(m,'d5 Fc5','d5 exd5 Ca5 Fb5+ Fd3','',2)==='vision'&&/impossible/.test(__t.text('vaOut')),'coup impossible');
+     cas[apres(m.fen,'d5')]={score:500,u:'d2d3'};
+     __t.ok(await ecrit(m,'d5 Fc5',suite,'',2)==='defense'&&/d3/.test(__t.text('vaFeedback')),'défense oubliée : '+__t.text('vaFeedback'));
+     const n=vaCur.lines.length;__t.ok(n>1,'suite à voir');document.querySelector('#vaOut [data-va="1"]').click();__t.ok(vaCur.play===vaCur.lines[1]&&vaCur.view===1,'réfutation sur l\\'échiquier');
+     __t.ok(!vaCause(vaCur,{...vaCur.res,alts:[{from:1,rows:[{loss:0}]}]}).j,'défense vue dans une variante secondaire : pas un oubli');
+     for(const k in cas)delete cas[k];cas[apres(m.fen)]={score:500,u:'d7d5'};
+     __t.ok(await ecrit(m,'Fc5 h6','Fc5 Cxf7 De7 Cxh8 d5','',2)==='candidat','candidat oublié');__t.ok(/Bons coups non vus : d5/.test(__t.text('vaOut')),'coup non vu listé');
+     __t.ok(await ecrit(m,'Fc5 d5','Fc5 Cxf7 De7 Cxh8 d5','',2)==='choix','bon coup écarté');
+     for(const k in cas)delete cas[k];cas[apres(m.fen,'d5','exd5','Na5','Bb5+','c6')]={score:200,u:'d5c6',pv:['d5c6','a7a6']};
+     __t.ok(await ecrit(m,'d5 Fc5',suite,'5.d3 h6',2)==='arret','calcul arrêté trop tôt : '+vaCur.cause);
+     __t.ok(/Variante secondaire/.test(__t.text('vaOut'))&&!$('vaCausesBox').hidden,'variante secondaire jugée, bilan des causes');
+     document.querySelector('#vaCauses [data-train="vision"]').click();__t.ok(!$('modeVisu').hidden,'lien vers la visualisation');
+     vaNext();setMode('variante');$('vaLine').dispatchEvent(new Event('focus'));document.querySelector('#vaKeys [data-key="C"]').click();document.querySelector('#vaKeys [data-key="f"]').click();
+     __t.ok($('vaLine').value==='Cf','clavier d\\'échecs');
+    }finally{Engine.move=vrai}
+    vaNext();return $('vaStats').textContent`],
+  ['écris ta variante : avec le vrai Stockfish', true, `
+    setMode('variante');vaQueue=[D.moments[1]];vaNext();$('vaCand').value='d5 Fc5';$('vaLine').value='d5 exd5 Ca5 Fb5+ c6';$('vaAlt').value='4...Fc5 5.Fxf7+ Re7';
+    document.querySelector('#vaEval [data-ev="2"]').click();$('vaGo').click();
+    await __t.wait(()=>vaCur.done,120000,'correction : '+__t.text('vaFeedback'));
+    __t.ok(vaCur.res.rows.length===5&&!vaCur.res.rows.some(x=>x.loss>=T.err),'suite théorique sans erreur : '+vaCur.res.rows.map(x=>x.san+' '+Math.round(x.loss)));
+    __t.ok(vaCur.res.alts[0].from===0,'variante secondaire depuis le départ');
+    $('vaWhy').click();await __t.wait(()=>document.querySelector('#vaOut [data-line]'),60000,'explication');document.querySelector('#vaOut [data-line]').click();
+    __t.ok(vaCur.view===1,'variante de Stockfish à rejouer');return __t.text('vaFeedback')`],
+  ['visualisation : les quatre exercices, difficulté qui s\'adapte', false, `
+    setMode('visu');const go=(ex,d)=>{const r=viRec();r.ex=ex;r.d[ex]=d;viSelects();viNext()},bon=()=>viAnswer(viCur.ask.v);
+    __t.ok(viDark('a1')&&!viDark('h1')&&viDark('f6'),'couleur des cases');__t.ok(viKnight('b1','f7').length===5||viKnight('b1','f7').length-1===4,'trajet du cavalier : '+viKnight('b1','f7'));
+    go('suivi',0);__t.ok(!$('viNav').offsetParent,'◀/▶ cachés avant la réponse');viAnswer(viCur.ask.v);__t.ok($('viNav').offsetParent,'◀/▶ après la réponse');viRec().h=[];
+    go('ech',0);__t.ok(!document.querySelector('#viBoard .sq'),'échiquier caché');
+    for(let i=0;i<3;i++){go('ech',viDiff('ech'));bon()}
+    __t.ok(viDiff('ech')===1&&/Plus difficile/.test(__t.text('viFeedback')),'3 réussites : plus difficile');__t.ok(document.querySelectorAll('#viBoard .sq').length===64,'échiquier montré après la réponse');
+    for(let i=0;i<2;i++){viNext();viAnswer('faux')}__t.ok(viDiff('ech')===0,'2 échecs : plus facile');
+    for(let i=0;i<60;i++){viBoardAsk(2)}
+    go('mem',0);__t.ok(viCur.phase==='voir'&&document.querySelectorAll('#viBoard .pc').length===4,'4 pièces montrées');
+    $('viHide').click();__t.ok(!document.querySelector('#viBoard .pc')&&!$('viCheck').hidden,'pièces cachées');
+    for(const [s,k] of Object.entries(viCur.goal)){document.querySelector('#viAns [data-tool="'+k+'"]').click();__t.sq('viBoard',s)}
+    $('viCheck').click();__t.ok($('viFeedback').classList.contains('ok'),'position reconstruite');
+    viNext();$('viHide').click();$('viCheck').click();__t.ok($('viFeedback').classList.contains('ko')&&/Cases à revoir/.test(__t.text('viFeedback')),'position vide : à revoir');
+    for(let d=0;d<VI_MEM.length;d++){go('mem',d);__t.ok(!viCur.none&&Object.keys(viCur.goal).length<=VI_MEM[d],'mémoire '+d)}
+    const vu=new Set();
+    for(const [ex,n] of [['suivi',VI_SUIVI.length],['efface',VI_FADE.length]])for(let d=0;d<n;d++)for(let i=0;i<4;i++){go(ex,d);const c=viCur;__t.ok(!c.none&&c.ask,ex+' '+d);
+     if(ex==='efface'&&c.fade!=='coups'){__t.ok(c.phase==='voir'&&$('viLine').hidden,'position montrée d\\'abord');$('viHide').click()}
+     __t.ok(!/[+#]/.test(__t.text('viLine')),'échecs non indiqués');vu.add(c.ask.click?'ou':c.ask.opts.length);
+     if(c.fade==='vide')__t.ok(!document.querySelector('#viBoard .pc'),'échiquier vide');if(c.fade==='coups')__t.ok(c.start.startsWith('rnbqkbnr/pppppppp'),'depuis le début');
+     if(c.ask.click)__t.sq('viBoard',c.ask.v);else document.querySelector('#viAns [data-v="'+c.ask.v+'"]').click();
+     __t.ok(c.phase==='fini'&&$('viFeedback').classList.contains('ok'),'réponse juste');$('viBack').click();__t.ok(c.view===c.line.length-1,'suite à parcourir')}
+    go('suivi',1);return 'questions vues : '+[...vu].join(', ')`],
+  ['juger la position : cinq exercices, conseil d\'après les causes, biais d\'évaluation', false, `
+    setMode('juger');const go=ex=>{jgRec().ex=ex;jgNext();return jgCur};
+    let c=go('forces');for(let i=0;i<20;i++){const x=go('forces');__t.ok(!x.none&&Object.keys(x.list).length>=2&&Object.values(x.list).every(s=>/[x+#]/.test(s)),'échecs et prises : '+JSON.stringify(x.list))}
+    c=jgCur;for(const u of Object.keys(c.list))__t.move('jgBoard',u.slice(0,2),u.slice(2,4));$('jgCheck').click();
+    __t.ok(c.done&&$('jgFeedback').classList.contains('ok'),'tout trouvé : '+__t.text('jgFeedback'));
+    go('forces');$('jgCheck').click();__t.ok(/Oubliés/.test(__t.text('jgFeedback'))&&document.querySelector('#jgBoard .sq.zone'),'oublis montrés');
+    const vus=new Set();for(let i=0;i<30;i++){c=go('calme');vus.add(c.v);document.querySelector('#jgAns [data-v="'+c.v+'"]').click();__t.ok(c.done&&$('jgFeedback').classList.contains('ok'),'bonne réponse')}
+    __t.ok(vus.size===2,'positions calmes et tendues : '+[...vus]);
+    c=go('compare');__t.ok(document.querySelectorAll('#jgDuo .board .sq').length===128,'deux échiquiers');const faux=c.v==='A'?'B':'A';document.querySelector('#jgAns [data-v="'+faux+'"]').click();
+    __t.ok($('jgFeedback').classList.contains('ko')&&!$('jgWhy').hidden,'mauvaise réponse expliquée');
+    // échange : dames échangées à perte dans une partie, échange conseillé dans une autre position
+    const P='3qk3/8/8/8/8/8/3Q4/3K4 w - - 0 1';__t.ok(jgTrade(P,'Qxd8+')&&!jgTrade('3qk3/8/8/8/8/8/3Q4/3K4 w - - 0 1','Qd4'),'échange reconnu');
+    __t.ok(!jgTrade('3q4/7k/8/8/8/8/3Q4/3K4 w - - 0 1','Qxd8'),'dame gratuite : pas un échange');
+    for(const ex of ['echange','finale']){c=go(ex);__t.ok(c.none||c.opts.length>=2,ex)}
+    // cause la plus fréquente → exercice conseillé
+    const H=(k,n)=>Array.from({length:n},(_,i)=>[Date.now()+i,k,2,5,null]);srs['va:test']={t:1,h:H('arret',30)};go('forces');
+    __t.ok(vaTopCause()==='arret'&&jgMain()==='calme'&&/Calcul arrêté trop tôt/.test(__t.text('jgAdvice')),'conseil : '+__t.text('jgAdvice'));
+    $('jgGo').click();__t.ok(jgCur.ex==='calme','le conseil ouvre l\\'exercice');__t.ok(buildPlan(weekKey(Date.now())).goals.some(g=>g.k==='juger'),'objectif de la semaine adapté');delete srs['va:test'];
+    // biais
+    __t.ok(evalSkew(4,2,'w')===2&&evalSkew(4,2,'b')===-2,'sens de l\\'écart');const old=Object.keys(srs).filter(k=>/^(et|va):/.test(k)).map(k=>[k,srs[k]]);old.forEach(([k])=>delete srs[k]);
+    renderBias();__t.ok(/Encore 10/.test(__t.text('eBias')),'pas assez de réponses');
+    srs['et:test']={t:1,h:Array.from({length:30},(_,i)=>[i,{ev:50},{d:i%2?2:i%4?1:0,k:i%2?['moi_paire_fous']:['adv_isoles']}])};renderBias();
+    __t.ok(/trop optimiste :/.test(__t.text('eBias'))&&/tu surestimes ton camp/.test(__t.text('eBias')),'biais optimiste, plus net avec la paire de fous : '+__t.text('eBias'));
+    srs['et:test'].h.forEach((h,i)=>h[2].d=i%2?1:-1);renderBias();__t.ok(/Pas de biais net/.test(__t.text('eBias')),'pas de biais');
+    delete srs['et:test'];old.forEach(([k,v])=>srs[k]=v);renderBias();return __t.text('jgTitle')`],
   ['ma semaine : objectifs, progression, temps choisi, objectif perso, adaptation et « Y aller »', false, `
     showTab('accueil');const mk=weekKey(Date.now()),plan=srs['sem:'+mk];
-    __t.ok(plan&&document.querySelectorAll('#semGoals .goal').length===3,'3 objectifs avec 2 h : '+document.querySelectorAll('#semGoals .goal').length);
+    __t.ok(plan&&document.querySelectorAll('#semGoals .goal').length===4,'4 objectifs avec 2 h : '+document.querySelectorAll('#semGoals .goal').length);
     const th=plan.goals.find(g=>g.k==='theme');__t.ok(th&&plan.goals.some(g=>['gaffes','temps','tilt','lentes'].includes(g.k)),'un objectif de thème et un objectif de jeu');
     const s0=goalStatus(th,mk);logAct('coup',{deck:th.deck,ok:true});__t.ok(goalStatus(th,mk).val===s0.val+1,'une position rejouée compte');
     $('semBudget').value='4';$('semBudget').dispatchEvent(new Event('change'));
-    __t.ok(document.querySelectorAll('#semGoals .goal').length===4&&goalStatus(th,mk).target===2*s0.target,'4 h : un objectif de plus, deux fois plus de positions');
+    __t.ok(document.querySelectorAll('#semGoals .goal').length===6&&goalStatus(th,mk).target===2*s0.target,'4 h : deux objectifs de plus, deux fois plus de positions');
     $('semPerso').value='2 parties en club';$('semPerso').dispatchEvent(new Event('change'));__t.ok(!$('semPersoOk').disabled,'objectif perso écrit');
     $('semPersoOk').checked=true;$('semPersoOk').dispatchEvent(new Event('change'));__t.ok(srs['sem:'+mk].perso.ok,'objectif perso coché');
     // semaine précédente avec le thème atteint : il devient plus exigeant (+20 %)
@@ -279,7 +377,13 @@ const SCENARIOS_EN = [
     const u=dCur.moves[dCur.ply];__t.move('dBoard',u.slice(0,2),u.slice(2,4));await pause();look('devine : coup joué');
     setMode('cours');await __t.wait(()=>coKey,3000,'cours');look('cours');document.querySelector('#coTable tr[data-k="carlsbad"]').click();await pause();look('cours carlsbad');
     setMode('finales');await __t.wait(()=>fCur,3000,'finale');$('fHint').click();await pause();look('finales : conseil');
-    setMode('serie');await pause();look('série');setMode('aveugle');await pause();look('aveugle');
+    setMode('serie');await pause();look('série');
+    setMode('variante');__t.ok(/^Nxe5/.test($('vaCand').placeholder),'exemple en notation anglaise');{const vrai=Engine.move;try{Engine.move=async fen=>{const x=new Chess(fen).moves({verbose:true})[0],u=x.from+x.to;return {...x,score:0,mate:null,pv:[u],lines:[{u,score:0}]}};
+     vaQueue=[D.moments[1]];vaNext();await vaCorrect();look('variante : consigne');$('vaCand').value='d5 Bc5';$('vaLine').value='d5 exd5 Na5 Bb5+ Bd3';$('vaAlt').value='5.d3 h6';vaCur.ev=2;await vaCorrect();__t.ok(vaCur.cause==='vision','cause : '+vaCur.cause);look('variante : correction')}finally{Engine.move=vrai}}
+    setMode('juger');for(const ex of Object.keys(JG_EX))for(let i=0;i<6;i++){jgRec().ex=ex;jgNext();look('juger '+ex);if(jgCur.none)continue;if(ex==='forces')$('jgCheck').click();else document.querySelector('#jgAns [data-v]').click();look('juger '+ex)}
+    srs['et:test']={t:1,h:Array.from({length:30},(_,i)=>[i,{ev:50},{d:i%2?2:0,k:i%2?['moi_paire_fous']:['adv_isoles']}])};renderBias();setMode('etude');look('biais');
+    setMode('visu');for(const ex of Object.keys(VI_EX))for(let d=0;d<VI_EX[ex].diff.length;d++){viRec().ex=ex;viRec().d[ex]=d;viSelects();viNext();look('visu '+ex);if(viCur.phase==='voir')viHide();look('visu '+ex);if(ex==='mem')viCheck();else viAnswer('x');look('visu '+ex)}
+    setMode('aveugle');await pause();look('aveugle');
     __t.ok(!found.size,found.size+' lignes restées en français : '+[...found].slice(0,60).join(' ¦ '));
     return 'ok'`],
 ];

@@ -192,10 +192,12 @@ function drawStudyBoard(){const c=eCur,asking=(c.step==='menace'&&c.threat?.stat
  const hint=c.step==='coup'&&!c.move&&c.hint&&c.bestMv;
  $('eBoard').innerHTML=boardHTML(c.game,c.color==='b',{zone:c.zone,last:c.last,sel:c.pick,hint:hint?c.bestMv.from:null,arrow:hint&&c.hint>1?[c.bestMv.from,c.bestMv.to]:null,
   targets:asking&&c.pick?c.game.moves({square:c.pick,verbose:true}):[]})}
+// Écart signé d'une évaluation, en crans, pour le camp color : positif = trop optimiste
+const evalSkew=(ev,truth,color)=>(ev-truth)*(color==='w'?1:-1);
 function evalFeedback(){const c=eCur,s=c.s,truth=evalBucket(s.e),d=Math.abs(c.ev-truth),g=s.g!=null?D.games[s.g]:null;
  const mine=g?' · '+tx('tes chances de gain : {p}',{p:Math.round(c.color==='w'?winPct(s.e):100-winPct(s.e))+PC}):'';
  return `<div class="feedback ${d===0?'ok':d===1?'':'ko'}"><b>${d===0?tx('Juste.'):d===1?tx('Presque.'):tx('Non.')}</b> `
-  +tx('Stockfish : <b>{eval}</b>, {mot}{tes_chances}. Ta réponse : {reponse}.',{eval:evalText(s.e),mot:evalWords(truth),tes_chances:mine,reponse:evalWords(c.ev)})+'</div>'}
+  +tx('Stockfish : <b>{eval}</b>, {mot}{tes_chances}. Ta réponse : {reponse}.',{eval:evalText(s.e),mot:evalWords(truth),tes_chances:mine,reponse:evalWords(c.ev)})+(d?' '+(evalSkew(c.ev,truth,c.color)>0?tx('Trop optimiste pour le camp qui joue.'):tx('Trop pessimiste pour le camp qui joue.')):'')+'</div>'}
 function whyFeedback(){const c=eCur,a=c.adv,right=a.best.includes(c.why);
  const v={facteurs:andList(a.best.map(k=>FACTORS[k][1])),details:a.best.map(k=>factorDetail(a,k,c.s)).join(SEP)};
  return `<div class="feedback ${right?'ok':'ko'}"><b>${right?tx('Juste.'):tx('Non.')}</b> `
@@ -254,8 +256,8 @@ function validateStudy(){const c=eCur,truth=evalBucket(c.s.e),ev=[100,50,0][Math
  const id=studyId(c.s),r=srs[id]||{b:0,n:0};
  r.b=ok?Math.min(Math.max(r.b+1,3),INTERVALS.length-1):0;r.n++;r.t=Date.now();r.due=r.t+(ok?INTERVALS[r.b]:1)*864e5;   // réussie : 7 jours au moins ; ratée : le lendemain
  if(ok&&c.s.g==null)r.fin=1;else delete r.fin;   // position d'une autre partie réussie : plus reproposée (il y en a assez de nouvelles)
- r.h=[...(r.h||[]),[r.t,scores]].slice(-HISTORY);srs[id]=r;saveSrs();logAct('etude');
- eSession.n++;if(ok)eSession.ok++;c.result={good,ok};c.step='review';drawStudy();renderStudyScores();updateStudyStats()}
+ r.h=[...(r.h||[]),[r.t,scores,{d:evalSkew(c.ev,truth,c.color),k:studyContext(c.s)}]].slice(-HISTORY);srs[id]=r;saveSrs();logAct('etude');
+ eSession.n++;if(ok)eSession.ok++;c.result={good,ok};c.step='review';drawStudy();renderStudyScores();renderBias();updateStudyStats()}
 
 function renderStudyScores(){const sc=themeScores(),ans=studyAnswers();
  $('eScoresSub').textContent=ans.length?tx('Sur tes {r} dernières réponses de chaque thème ({n} positions étudiées). Tendance : par rapport aux {r} réponses précédentes.',{r:RECENT,n:ans.length})
@@ -291,10 +293,10 @@ $('eBoard').addEventListener('click',e=>{const c=eCur,el=e.target.closest('.sq')
 $('eNext').onclick=()=>nextStudy();
 ['eSrc','ePhase'].forEach(id=>$(id).addEventListener('change',()=>buildStudyQueue(false)));
 
-/* Modes de l'onglet, rangés en trois familles dans #modes : mes erreurs (trouver le coup — entrainement.js —, série
+/* Modes de l'onglet, rangés en quatre familles dans #modes : mes erreurs (trouver le coup — entrainement.js —, série
    chronométrée — serie.js —, mes parties sur l'échiquier — partie.js), comprendre (cours — cours.js —, étudier la
-   position, deviner le coup — devine.js), technique (finales de référence — finales.js —, calcul à l'aveugle —
-   aveugle.js). Chaque section s'appelle « mode » + nom ; MODE_OPEN[nom] prépare un mode à sa première ouverture ;
+   position, deviner le coup — devine.js), calculer (écris ta variante — variante.js —, visualisation — visu.js —, juger la position — juger.js —, calcul à
+   l'aveugle — aveugle.js), technique (finales de référence — finales.js). Chaque section s'appelle « mode » + nom ; MODE_OPEN[nom] prépare un mode à sa première ouverture ;
    MODE_DESC[nom] dit à quoi il sert. Le mode retenu est choisi dans demarrage.js. */
 const MODE_OPEN={},MODES=[...document.querySelectorAll('#modes button')].map(b=>b.dataset.mode);
 const MODE_DESC={coup:tx('Rejoue tes propres erreurs jusqu\'à trouver le bon coup : elles reviennent de plus en plus tard quand tu les réussis.'),
@@ -304,6 +306,9 @@ const MODE_DESC={coup:tx('Rejoue tes propres erreurs jusqu\'à trouver le bon co
  etude:tx('Évaluer une position calme et repérer ses forces et ses faiblesses, avant de choisir un coup.'),
  devine:tx('Rejoue une partie de maître à sa place, coup après coup : la meilleure école des plans.'),
  finales:tx('Les finales à connaître par cœur, jouées contre Stockfish.'),
+ variante:tx('Écris ce que tu calcules sans bouger les pièces : Stockfish corrige ta variante coup par coup et te dit d\'où vient l\'erreur.'),
+ visu:tx('Voir l\'échiquier dans ta tête : 5 à 10 minutes par jour, en montant de niveau à ton rythme.'),
+ juger:tx('Des questions courtes sur le jugement : coups forcés, position calme ou non, échanges, finales, comparaison de deux positions.'),
  aveugle:tx('Lis une suite de coups sans que l\'échiquier bouge, puis trouve le meilleur coup : l\'entraînement du calcul.')};
 const modeId=m=>'mode'+m[0].toUpperCase()+m.slice(1);
 function setMode(m){if(!MODES.includes(m))m='coup';MODES.forEach(x=>$(modeId(x)).hidden=x!==m);

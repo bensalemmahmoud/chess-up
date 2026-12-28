@@ -43,7 +43,7 @@ a{color:#91caff}.note{font-size:12px;color:var(--muted);margin-top:10px}
 .seance{border-left:4px solid var(--c1);margin-bottom:14px}.seance.done{border-left-color:var(--win)}.seance h3{margin:4px 0 6px}
 .semperso{display:flex;gap:10px;align-items:center;border-bottom:0}.semperso input[type=checkbox]{width:18px;height:18px;flex:none}.semperso .syncout{font:inherit;font-size:14px;min-width:0}
 .boardnav{display:flex;gap:8px;justify-content:center;margin-top:8px}.boardnav button{flex:1;max-width:96px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px;cursor:pointer}
-.boardnav button:disabled{opacity:.3;cursor:default}
+.boardnav[hidden]{display:none}.boardnav button:disabled{opacity:.3;cursor:default}
 .reppath{color:var(--muted);font-size:14px;line-height:1.6;min-height:28px;padding-bottom:4px;overflow-wrap:anywhere}.repinfo{min-height:3em;margin-bottom:6px}
 .reptable{height:340px;max-height:none}
 .rep>*{min-width:0}.rep{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:18px;align-items:start}.board.mini .sq{cursor:default}
@@ -73,6 +73,9 @@ details>summary{cursor:pointer;margin:10px 0 4px}.stmt small{display:block;color
 #coExList .linkbtn{text-align:left}#coExList .linkbtn.active{border-color:var(--c1);color:var(--text);background:#1f2b3b}
 .why button,.linkbtn{background:none;border:1px solid var(--line);color:#91caff;border-radius:6px;padding:4px 8px;font:inherit;font-size:13px;cursor:pointer}
 .aline{font-size:17px;font-weight:600;line-height:1.6;background:var(--panel2);border-radius:8px;padding:10px 12px}
+.vaform>label{display:block;margin:12px 0 4px;font-size:14px;font-weight:600}.vaform .syncout{color:var(--text);font:16px/1.4 monospace;margin-top:0}.vakeys>div{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}.vakeys button{flex:1 1 32px;min-height:38px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;font:inherit;cursor:pointer}
+.filters .vipc{font-size:24px;line-height:1.2;padding:4px 8px;background:#9fb0c3;color:#10151d}.duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}.duo .rank{font-size:12px;color:var(--muted);margin-bottom:4px}
+.vipc small{font-size:14px;vertical-align:middle}.filters .vipc.cta,.filters button.cta{background:var(--c1);color:#fff}
 textarea.syncout{font:13px/1.4 monospace;resize:vertical;margin-top:6px}
 .feedback.ok{border-left:4px solid var(--win)}.feedback.ko{border-left:4px solid var(--loss)}.tpanel .rank{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 @media(max-width:900px){body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
@@ -178,7 +181,7 @@ main{padding:14px 16px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grid
 
 <div class="tab" data-tab="entrainement" hidden>
 <section class="panel seance" id="seance" hidden></section>
-<div class="modegroups" id="modes"><div class="mgroup"><span class="mglabel">Mes erreurs</span><div class="modes"><button data-mode="coup" class="active">Trouver le coup</button><button data-mode="serie">Série chronométrée</button><button data-mode="otb">Mes parties sur l'échiquier</button></div></div><div class="mgroup"><span class="mglabel">Comprendre</span><div class="modes"><button data-mode="cours">Cours</button><button data-mode="etude">Étudier la position</button><button data-mode="devine">Deviner le coup</button></div></div><div class="mgroup"><span class="mglabel">Technique</span><div class="modes"><button data-mode="finales">Finales de référence</button><button data-mode="aveugle">Calcul à l'aveugle</button></div></div></div><p class="sub modedesc" id="modeDesc"></p>
+<div class="modegroups" id="modes"><div class="mgroup"><span class="mglabel">Mes erreurs</span><div class="modes"><button data-mode="coup" class="active">Trouver le coup</button><button data-mode="serie">Série chronométrée</button><button data-mode="otb">Mes parties sur l'échiquier</button></div></div><div class="mgroup"><span class="mglabel">Comprendre</span><div class="modes"><button data-mode="cours">Cours</button><button data-mode="etude">Étudier la position</button><button data-mode="devine">Deviner le coup</button></div></div><div class="mgroup"><span class="mglabel">Calculer</span><div class="modes"><button data-mode="variante">Écris ta variante</button><button data-mode="visu">Visualisation</button><button data-mode="juger">Juger la position</button><button data-mode="aveugle">Calcul à l'aveugle</button></div></div><div class="mgroup"><span class="mglabel">Technique</span><div class="modes"><button data-mode="finales">Finales de référence</button></div></div></div><p class="sub modedesc" id="modeDesc"></p>
 <div id="modeCoup">
 <div id="trMissing" class="panel empty" hidden></div>
 <section class="panel" id="trBlock"><h2>Trouver le coup</h2><p class="sub">Tes propres positions critiques : trouve le coup de Stockfish. Une position ratée revient dans la séance ; une position réussie revient de plus en plus tard (1, 3, 7, 16 puis 35 jours). La progression est enregistrée dans ce navigateur.</p>
@@ -236,6 +239,43 @@ main{padding:14px 16px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grid
 <div class="tpanel"><div class="rank" id="sTimer"></div><h3 id="sTitle"></h3><div class="feedback" id="sFeedback"></div><div id="sHist"></div></div></div>
 <div class="note">Une série ne change pas les dates de retour de « Trouver le coup ». « Nouvelle série » en tire d'autres positions, d'abord celles que tu rates le plus.</div></section>
 </div>
+<div id="modeVariante" hidden>
+<div id="vaMissing" class="panel empty" hidden></div>
+<section class="panel" id="vaBlock"><h2>Écris ta variante</h2><p class="sub">Une position où tu t'es trompé en partie. Sans bouger les pièces, note tes coups candidats, écris la suite que tu calcules avec les réponses adverses, puis évalue la position au bout. Stockfish corrige chaque coup et trouve d'où vient l'erreur.</p>
+<div class="filters"><label>Longueur <select id="vaLen" class="select"><option value="3">Au moins 3 coups</option><option value="4">Au moins 4 coups</option><option value="5">Au moins 5 coups</option><option value="6">Au moins 6 coups</option></select></label><span class="muted" id="vaStats"></span></div>
+<div class="trainer"><div><div class="board mini" id="vaBoard"></div>
+<div class="boardnav"><button id="vaBack" aria-label="Coup précédent">◀</button><button id="vaFwd" aria-label="Coup suivant">▶</button></div></div>
+<div class="tpanel"><div class="rank" id="vaMeta"></div><h3 id="vaTitle"></h3><div class="feedback" id="vaFeedback" aria-live="polite"></div>
+<div id="vaForm" class="vaform"><label for="vaCand">1. Tes coups candidats (deux ou trois)</label><input id="vaCand" class="syncout" placeholder="Cxe5 Fxf7 d4" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+<label for="vaLine">2. Ta variante principale</label><textarea id="vaLine" class="syncout" rows="2" placeholder="Cxe5 Cxe5 d4 Fd6 dxe5" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><div class="note" id="vaNb"></div>
+<details><summary>Variantes secondaires (facultatif)</summary><textarea id="vaAlt" class="syncout" rows="2" placeholder="14...Dh4 15.g3 Dh3" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><div class="note">Une par ligne. Commence par le numéro du coup où elle quitte ta variante principale ; sans numéro, elle part de la position affichée.</div></details>
+<details id="vaKeysBox"><summary>Clavier d'échecs</summary><div id="vaKeys" class="vakeys"></div></details>
+<label>3. Au bout de ta variante, qui est mieux ?</label><div class="filters choices" id="vaEval"></div>
+<div class="filters"><button id="vaGo" class="cta">Corriger ma variante</button></div></div>
+<div id="vaOut"></div>
+<div class="filters"><button id="vaWhy" hidden>Pourquoi ?</button><button id="vaNext">Position suivante →</button></div></div></div>
+<div class="note">Notation française ou anglaise (Cf3 ou Nf3) ; « x » et « + » sont facultatifs. Une variante juste revient plus tard, une variante fausse revient le lendemain.</div></section>
+<section class="panel" id="vaCausesBox" style="margin-top:14px" hidden><h2>D'où viennent tes erreurs de calcul</h2><p class="sub">La première erreur de chacune de tes 40 dernières variantes : c'est elle qu'il faut travailler.</p><div id="vaCauses"></div></section>
+</div>
+<div id="modeVisu" hidden>
+<section class="panel"><h2>Visualisation</h2><p class="sub" id="viGoal"></p>
+<div class="filters"><label>Exercice <select id="viEx" class="select"></select></label><label>Difficulté <select id="viDiff" class="select"></select></label><span class="muted" id="viStats"></span></div>
+<div class="trainer"><div><div class="board" id="viBoard"></div>
+<div class="boardnav" id="viNav" hidden><button id="viBack" aria-label="Coup précédent">◀</button><button id="viFwd" aria-label="Coup suivant">▶</button></div></div>
+<div class="tpanel"><div class="rank" id="viTimer"></div><h3 id="viTitle"></h3><p class="aline" id="viLine" hidden></p>
+<div class="filters choices" id="viAns"></div><div class="feedback" id="viFeedback" aria-live="polite"></div>
+<div class="filters"><button id="viHide" hidden>C'est mémorisé</button><button id="viCheck" hidden>Vérifier</button><button id="viNextBtn"></button></div></div></div>
+<div class="note">La difficulté monte après 3 réussites de suite et redescend après 2 échecs ; tu peux aussi la choisir. Une image un peu floue est normale : l'important est de savoir où sont les pièces et ce qu'elles contrôlent. Les échecs ne sont pas indiqués dans les coups : c'est à toi de les voir.</div></section>
+</div>
+<div id="modeJuger" hidden>
+<section class="panel"><h2>Juger la position</h2><p class="sub" id="jgGoal"></p><p class="note" id="jgAdvice" hidden></p>
+<div class="filters"><label>Exercice <select id="jgEx" class="select"></select></label><span class="muted" id="jgStats"></span></div>
+<div class="trainer"><div><div id="jgDuo"><div><div class="rank" id="jgLabA" hidden>Position A</div><div class="board" id="jgBoard"></div></div><div id="jgSide" hidden><div class="rank">Position B</div><div class="board mini" id="jgBoard2"></div></div></div>
+<div class="boardnav" id="jgNav" hidden><button id="jgBack" aria-label="Coup précédent">◀</button><button id="jgFwd" aria-label="Coup suivant">▶</button></div></div>
+<div class="tpanel"><h3 id="jgTitle"></h3><div class="filters choices" id="jgAns"></div><div class="feedback" id="jgFeedback" aria-live="polite"></div>
+<div class="filters"><button id="jgCheck" hidden>J'ai tout trouvé</button><button id="jgWhy" hidden>Pourquoi ?</button><button id="jgNextBtn"></button></div><div id="jgWhyOut"></div></div></div>
+<div class="note">Positions tirées de tes erreurs, de positions calmes et de parties de joueurs forts, déjà évaluées par Stockfish. L'exercice conseillé suit la cause d'erreur la plus fréquente de tes variantes écrites.</div></section>
+</div>
 <div id="modeAveugle" hidden>
 <div id="aMissing" class="panel empty" hidden></div>
 <section class="panel" id="aBlock"><h2>Calcul à l'aveugle</h2><p class="sub">L'échiquier ne bouge pas : lis la suite de coups, joue-la dans ta tête, puis trouve le meilleur coup de la position d'arrivée en cliquant sur l'échiquier de départ (case de départ de la pièce, puis case d'arrivée). C'est l'entraînement du calcul : voir la position quelques coups plus loin. Positions de parties longues de joueurs forts.</p>
@@ -256,6 +296,7 @@ main{padding:14px 16px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grid
 <div class="note" id="eLinks"></div></div></div>
 <div class="note">Les éléments sont détectés par des règles simples : ce sont des repères pour construire ton jugement, pas des verdicts (un pion isolé peut aussi donner de l'activité). L'évaluation est celle de Stockfish. Une position de tes parties réussie revient dans 7 jours, puis de plus en plus tard ; une position d'une autre partie réussie ne revient plus ; une position ratée revient le lendemain.</div></section>
 <section class="panel" style="margin-top:14px"><h2>Mes scores par thème</h2><p class="sub" id="eScoresSub"></p><div class="tablewrap"><table id="eScores"></table></div>
+<h3 style="margin-top:14px">Ton biais d'évaluation</h3><div id="eBias"></div>
 <div class="chartbox" id="eChartBox" style="margin-top:14px" hidden><canvas id="eChart"></canvas></div></section>
 </div>
 </div>
